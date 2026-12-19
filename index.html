@@ -249,7 +249,7 @@
       const mySet = (rk.dlv_cats || '').split(',').map(s => s.trim());
       const dlvMiss = (rk.leader_dlv_cats || '').split(',').map(s => s.trim()).filter(c => c && !mySet.includes(c));
       const missHtml = (miss.length || dlvMiss.length) ? `<div class="miss">
-          ${miss.length ? `<div class="miss-t">${rk.leader_name}은 발주, ${info.name}은 미발주 (이번 달 건자재 카테고리)</div>
+          ${miss.length ? `<div class="miss-t">${rk.leader_name} 발주 · ${info.name} 미발주 (이번 달 건자재 카테고리)</div>
           <div class="chips">${miss.map(([c, a]) => `<span class="chip warn">${c}${a ? ` <b>${man(+a)}원</b>` : ''}</span>`).join('')}</div>
           <div class="small" style="margin-top:4px">합계 ${won(miss.reduce((s, x) => s + (+x[1] || 0), 0))}원 · 금액은 ${rk.leader_name} 이번 달 발주액</div>` : ''}
           ${dlvMiss.length ? `<div class="miss-t" style="margin-top:10px">책임배송: ${rk.leader_name}만 발주하는 카테고리</div>
@@ -263,9 +263,9 @@
         <div class="rk"><div class="label">전국 순위</div>
           <div class="big">${rk.national_rank}<small>위</small></div>
           <div class="foot">건자재 실적 기준</div></div></div>
-        <div class="rk cmp"><div class="label">${rk.area} 상권 1등과 비교</div>
+        <div class="rk cmp"><div class="label">${rk.leader_label ? `비교 업체 — ${rk.leader_name} (${rk.leader_label})` : `${rk.area} 상권 1등과 비교`}</div>
           <div class="vs">
-            <div class="h">구분</div><div class="h">${rk.leader_name} (1등)</div><div class="h">${info.name}</div>
+            <div class="h">구분</div><div class="h">${rk.leader_name} (${rk.leader_label || '1등'})</div><div class="h">${info.name}</div>
             <div>건자재 실적</div><div>${won(rk.leader_amount)}원</div><div>${won(m.final_amount)}원</div>
             <div>구간 (등급)</div><div>${rk.leader_grade}구간 · ${tierOf(rk.leader_grade)}</div><div>${m.grade}구간 · ${tierOf(m.grade)}</div>
             <div>전국 순위</div><div>${rk.leader_national_rank}위</div><div>${rk.national_rank}위</div>
