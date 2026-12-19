@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>업체 대시보드</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{--blue:#1A73E8;--blue-l:#E8F0FE;--ink:#1F2328;--sub:#6B7280;--line:#E5E7EB;--bg:#F7F8FA;--ok:#16A34A;--ok-l:#E7F6EC;--warn:#DC2626;--warn-l:#FDECEC;--gray-l:#F1F3F5}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Pretendard,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+  h1{font-size:24px;font-weight:700}
+  .meta{color:var(--sub);font-size:13px}
+  .tag{display:inline-block;background:var(--blue-l);color:var(--blue);font-weight:600;font-size:12px;padding:3px 10px;border-radius:999px;margin-left:8px;vertical-align:middle}
+  .rankbar{display:grid;grid-template-columns:1fr 2.8fr;gap:16px}
+  .rkcol{display:grid;grid-template-rows:1fr 1fr;gap:16px}
+  .rk{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .rk .label{color:var(--sub);font-size:13px}
+  .rk .big{font-size:30px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+  .rk .big small{font-size:15px;font-weight:600;color:var(--sub);margin-left:2px}
+  .rk .foot{font-size:12px;color:var(--sub);margin-top:2px}
+  .vs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .vs div{padding:8px 10px;font-size:12.5px;border-right:1px solid var(--line);font-variant-numeric:tabular-nums}
+  .vs div:last-child{border-right:none}
+  .vs .h{background:var(--bg);color:var(--sub);font-weight:600;font-size:12px}
+  .vs .gap{color:var(--warn);font-weight:700}
+  .miss{margin-top:12px}
+  .avgline{margin-top:10px;font-size:12.5px;background:var(--bg);border-radius:8px;padding:8px 12px}
+  .miss-t{font-size:12.5px;font-weight:700;color:var(--ink)}
+  .chip.warn{background:var(--warn-l);color:var(--warn)}
+  @media (max-width:900px){.rankbar{grid-template-columns:1fr}.rkcol{grid-template-columns:1fr 1fr;grid-template-rows:auto}}
+  .grid{display:grid;gap:16px}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .g2{grid-template-columns:1.25fr 1fr}
+  .g2e{grid-template-columns:1fr 1fr}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h2{font-size:15px;font-weight:700;margin-bottom:4px}
+  .card .desc{color:var(--sub);font-size:12px;margin-bottom:14px}
+  .kpi .label{color:var(--sub);font-size:13px}
+  .kpi .val{font-size:26px;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+  .kpi .val small{font-size:14px;font-weight:600;color:var(--sub);margin-left:2px}
+  .kpi .foot{font-size:12px;color:var(--sub)}
+  .up{color:#E5293C;font-weight:600}.down{color:#1A5FD6;font-weight:600}
+  .dlt{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .dlt.up{background:#FDECEE;color:#E5293C}.dlt.down{background:#E8F0FD;color:#1A5FD6}.dlt.flat{background:var(--gray-l);color:var(--sub)}
+  .dlt small{font-weight:500;opacity:.85}
+  .dline{margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--sub)}
+  .bar{height:8px;background:var(--gray-l);border-radius:99px;overflow:hidden;margin-top:10px}
+  .bar>i{display:block;height:100%;background:var(--blue);border-radius:99px}
+  .donut-row{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+  .legend div{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}
+  .legend b{font-variant-numeric:tabular-nums}
+  .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .ladder{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:16px}
+  .ladder div{height:28px;border-radius:5px;background:var(--gray-l);font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
+  .ladder .done{background:#BFD6FA;color:#1B4F9C}
+  .ladder .now{background:var(--blue);color:#fff;font-weight:700}
+  .ladder .goal{outline:2px dashed var(--blue);outline-offset:-2px;color:var(--blue);font-weight:700}
+  .tier{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;margin-left:2px}
+  .tierlab{font-size:11px;text-align:center;color:var(--sub);padding-top:4px;background:none!important;height:auto!important}
+  .tierlab.on{color:var(--blue);font-weight:700}
+  .avgcmp{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+  .avgcmp-t{font-size:12.5px;font-weight:700;margin-bottom:6px}
+  .avgcmp-row{display:grid;grid-template-columns:110px 1fr 52px;align-items:center;gap:8px;font-size:12.5px;margin:4px 0}
+  .avgcmp-row span{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .avgcmp-row b{text-align:right;font-variant-numeric:tabular-nums}
+  .avgcmp-bar{height:10px;background:var(--gray-l);border-radius:99px;overflow:hidden}
+  .avgcmp-bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{background:var(--blue-l);color:var(--blue);font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px}
+  .chip.off{background:var(--gray-l);color:var(--sub)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font-weight:600;color:var(--sub);text-align:center;padding:9px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+  td.l,th.l{text-align:left}
+  .grp td{background:var(--bg);font-weight:700;text-align:left;font-size:12px;color:var(--ink);padding:7px 8px}
+  .st{display:inline-flex;align-items:center;justify-content:center;min-width:46px;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600}
+  .st.ok{background:var(--ok-l);color:var(--ok)}
+  .st.miss{background:var(--warn-l);color:var(--warn)}
+  .st.pend{background:var(--blue-l);color:var(--blue)}
+  .st.na{color:#C4C9D0}
+  .site{font-weight:600}
+  .small{font-size:12px;color:var(--sub)}
+  .summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .summary div{background:var(--bg);border-radius:10px;padding:10px 14px;font-size:13px}
+  .summary b{font-size:18px;margin-right:2px}
+  .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #mand{min-width:820px}
+  #mand td.site{white-space:nowrap}
+  #mand tr.has-items td{border-bottom:none}
+  #mand tr.items td{text-align:left;padding:0 6px 12px}
+  .req{background:#F5F9FF;border:1px solid #D6E4FB;border-radius:10px;padding:10px 14px}
+  .req-title{font-size:12px;font-weight:700;color:var(--blue);margin-bottom:6px}
+  .req-line{display:flex;gap:10px;font-size:12.5px;padding:3px 0}
+  .req-k{flex:0 0 38px;font-weight:700;color:var(--ink)}
+  .note{color:var(--sub);font-size:12px;margin-top:10px}
+  #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
+  @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
+  @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="err"></div>
+  <header>
+    <div>
+      <h1 id="title">업체 대시보드</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="meta" id="asof"></div>
+  </header>
+
+  <section class="rankbar" id="rank"></section>
+
+  <section class="grid g4" id="kpis" style="margin-top:16px"></section>
+
+  <section class="grid g2" style="margin-top:16px">
+    <div class="card">
+      <h2>건자재 목표 진도율</h2>
+      <div class="desc">목표 1억 원 이상(7구간) 대비 이번 달 현재 실적</div>
+      <div class="donut-row">
+        <div id="matDonut"></div>
+        <div class="legend" id="matLegend"></div>
+      </div>
+      <div class="ladder" id="ladder"></div>
+      <div class="note" id="ladderNote"></div>
+    </div>
+    <div class="card">
+      <h2>건자재 발주 카테고리</h2>
+      <div class="desc" id="catDesc"></div>
+      <div class="chips" id="catChips"></div>
+      <h2 style="margin-top:22px">월별 건자재 실적</h2>
+      <div class="desc">최종(환산) 실적과 구간</div>
+      <div id="matTrend"></div>
+    </div>
+  </section>
+
+  <section class="grid g2e" style="margin-top:16px">
+    <div class="card">
+      <h2>계약 실적</h2>
+      <div class="desc" id="contractDesc">월 목표 대비</div>
+      <div id="contractChart"></div>
+    </div>
+    <div class="card">
+      <h2>상담 유형별 비중</h2>
+      <div class="desc" id="consultDesc"></div>
+      <div class="donut-row">
+        <div id="consultDonut"></div>
+        <div class="legend" id="consultLegend"></div>
+      </div>
+      <div id="consultAvg"></div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2>광고 조회수</h2>
+    <div class="desc" id="trafficDesc"></div>
+    <div class="grid g4" id="traffic"></div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2>건자재 4대 의무발주 점검</h2>
+    <div class="desc">전월 계약신고 현장 · 계약서 ◆ 표시 항목 대비 11·12월 실제 발주 (창호 · 도배 · 욕실 · 바닥)</div>
+    <div class="summary" id="mandSummary"></div>
+    <div class="tablewrap"><table id="mand"></table></div>
+    <div class="note">✅ 발주 확인 · ⚠️ 의무 항목 미발주 · 예정 = 착공 전(발주 예정) · – 의무 항목 아님</div>
+  </section>
+</div>
+
+<script>
+  // ▼ Supabase 연결 정보 — 여기 두 줄만 바꾸세요 (anon 또는 publishable 키만! service_role 금지)
+  const SUPABASE_URL = 'https://xbggvjscwskivtokdhlx.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_Jw7JjlEpUxVooBEpIOnoPA__rWupNOn';
+
+  // 주소 뒤에 ?partner=업체번호 를 붙이면 다른 업체를 봅니다. 없으면 2373(아이케이디 디자인)
+  const PARTNER = new URLSearchParams(location.search).get('partner') || '2373';
+
+  const BLUE = '#1A73E8', BLUE2 = '#7FAEF2', BLUE3 = '#C9DCFA', GRAY = '#EEF0F3';
+  const won = n => (n ?? 0).toLocaleString('ko-KR');
+  const man = n => Math.round(n / 10000).toLocaleString('ko-KR') + '만';
+  const eok = n => (n / 1e8).toFixed(2).replace(/\.?0+$/, '') + '억';
+  const pct = (a, b) => b ? (a / b * 100) : 0;
+  const $ = id => document.getElementById(id);
+
+  function donut(parts, size, centerTop, centerSub) {
+    const r = size / 2 - 14, c = 2 * Math.PI * r, cx = size / 2;
+    let off = 0, segs = '';
+    const total = parts.reduce((s, p) => s + p.v, 0) || 1;
+    parts.forEach(p => {
+      const len = p.v / total * c;
+      segs += `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${p.c}" stroke-width="22"
+        stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-off}" transform="rotate(-90 ${cx} ${cx})"/>`;
+      off += len;
+    });
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${GRAY}" stroke-width="22"/>${segs}
+      <text x="${cx}" y="${cx - 2}" text-anchor="middle" font-size="26" font-weight="700" fill="#1F2328">${centerTop}</text>
+      <text x="${cx}" y="${cx + 20}" text-anchor="middle" font-size="12" fill="#6B7280">${centerSub}</text></svg>`;
+  }
+
+  // 전월 대비 증감: 상승 ▲ 빨강 / 하락 ▼ 파랑 (rankMode: 숫자가 작아질수록 상승)
+  function delta(cur, prev, unit = '', opts = {}) {
+    if (prev == null || cur == null) return '';
+    const d = cur - prev, good = opts.rank ? -d : d;
+    const cls = good > 0 ? 'up' : good < 0 ? 'down' : 'flat';
+    const arrow = good > 0 ? '▲' : good < 0 ? '▼' : '−';
+    const fmt = v => opts.money ? man(Math.abs(v)) : Math.abs(v).toLocaleString('ko-KR');
+    const rate = (!opts.rank && !opts.norate && prev) ? ` <small>(${d >= 0 ? '+' : '−'}${Math.abs(d / prev * 100).toFixed(1)}%)</small>` : '';
+    return `<span class="dlt ${cls}">${arrow} ${fmt(d)}${unit}${rate}</span>`;
+  }
+  const sgn = v => { const r = Math.round(v * 10) / 10; return `<span class="${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '+' : ''}${r}건</span>`; };
+  function cmpBar(label, avg, mine, name) {
+    const mx = Math.max(avg, mine) || 1, diff = mine - avg, ratio = avg ? mine / avg : 0;
+    return `<div class="avgcmp"><div class="avgcmp-t">${label} 대비</div>
+      <div class="avgcmp-row"><span>평균</span><div class="avgcmp-bar"><i style="width:${avg / mx * 100}%;background:#C9CED6"></i></div><b>${avg}건</b></div>
+      <div class="avgcmp-row"><span>${name}</span><div class="avgcmp-bar"><i style="width:${mine / mx * 100}%"></i></div><b>${mine}건</b></div>
+      <div class="small" style="margin-top:4px">평균보다 <b class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${(Math.round(diff * 10) / 10)}건</b> (평균의 ${ratio.toFixed(1)}배)</div></div>`;
+  }
+
+  function render(d) {
+    const info = d.info;
+    $('title').innerHTML = `${info.name}<span class="tag">${info.month_label}</span>`;
+    $('meta').textContent = `업체번호 ${info.partner_id} · ${info.area} 상권`;
+    $('asof').innerHTML = `데이터 기준일 ${info.as_of}<br><span style="font-size:12px">전월 대비: <span class="up">▲ 상승</span> · <span class="down">▼ 하락</span> (이번 달은 기준일까지 누적)</span>`;
+
+    const mats = d.material.sort((a, b) => a.sort_order - b.sort_order);
+    const m = mats[mats.length - 1];
+    const cons = d.contract.sort((a, b) => a.sort_order - b.sort_order);
+    const ct = cons[cons.length - 1];
+    const consult = d.consult.sort((a, b) => a.sort_order - b.sort_order);
+    const cTotal = consult.reduce((s, x) => s + x.count, 0);
+    const tr = d.traffic.sort((a, b) => a.sort_order - b.sort_order);
+    const t = tr[tr.length - 1];
+    const grades = d.grades.sort((a, b) => a.grade - b.grade);
+    const tierOf = g => (grades.find(x => x.grade === g) || {}).tier || '';
+    const TIER_COLOR = { '최상위': '#0B3D91', '상위': '#1A73E8', '중상위': '#5B9BF0', '중하위': '#A9C8F7', '하위': '#DCE7FA' };
+    const goalGrade = grades.find(g => g.min_amount >= m.target_amount)?.grade ?? 7;
+    const next = grades.find(g => g.grade === m.grade + 1);
+
+    const direct = consult.find(x => x.type === '직접상담');
+    // 상권·전국 순위 + 상권 1등 비교
+    const rk = d.rank;
+    if (rk) {
+      const gapAmt = rk.leader_amount - m.final_amount;
+      const miss = (rk.missing_cats || '').split('\n').map(l => l.split('|')).filter(x => x[0]);
+      const mySet = (rk.dlv_cats || '').split(',').map(s => s.trim());
+      const dlvMiss = (rk.leader_dlv_cats || '').split(',').map(s => s.trim()).filter(c => c && !mySet.includes(c));
+      const missHtml = (miss.length || dlvMiss.length) ? `<div class="miss">
+          ${miss.length ? `<div class="miss-t">${rk.leader_name}은 발주, ${info.name}은 미발주 (이번 달 건자재 카테고리)</div>
+          <div class="chips">${miss.map(([c, a]) => `<span class="chip warn">${c}${a ? ` <b>${man(+a)}원</b>` : ''}</span>`).join('')}</div>
+          <div class="small" style="margin-top:4px">합계 ${won(miss.reduce((s, x) => s + (+x[1] || 0), 0))}원 · 금액은 ${rk.leader_name} 이번 달 발주액</div>` : ''}
+          ${dlvMiss.length ? `<div class="miss-t" style="margin-top:10px">책임배송: ${rk.leader_name}만 발주하는 카테고리</div>
+          <div class="chips">${dlvMiss.map(c => `<span class="chip warn">${c}</span>`).join('')}</div>` : ''}
+        </div>` : '';
+      $('rank').innerHTML = `
+        <div class="rkcol"><div class="rk"><div class="label">${rk.area} 상권순위</div>
+          <div class="big">${rk.area_rank}<small>등</small></div>
+          <div class="foot">${rk.prev_ranks || ''}</div>
+          ${rk.prev_area_rank != null ? `<div class="dline">전월 ${rk.prev_area_rank}등 대비 ${delta(rk.area_rank, rk.prev_area_rank, '계단', { rank: true })}</div>` : ''}</div>
+        <div class="rk"><div class="label">전국 순위</div>
+          <div class="big">${rk.national_rank}<small>위</small></div>
+          <div class="foot">건자재 실적 기준</div></div></div>
+        <div class="rk cmp"><div class="label">${rk.area} 상권 1등과 비교</div>
+          <div class="vs">
+            <div class="h">구분</div><div class="h">${rk.leader_name} (1등)</div><div class="h">${info.name}</div>
+            <div>건자재 실적</div><div>${won(rk.leader_amount)}원</div><div>${won(m.final_amount)}원</div>
+            <div>구간 (등급)</div><div>${rk.leader_grade}구간 · ${tierOf(rk.leader_grade)}</div><div>${m.grade}구간 · ${tierOf(m.grade)}</div>
+            <div>전국 순위</div><div>${rk.leader_national_rank}위</div><div>${rk.national_rank}위</div>
+            <div>건자재 발주카테고리</div><div>${rk.leader_cat_count ?? '-'}개</div><div>${rk.cat_count ?? '-'}개</div>
+            <div>책임배송 발주카테고리</div><div>${rk.leader_dlv_cat_count ?? '-'}개</div><div>${rk.dlv_cat_count ?? '-'}개</div>
+            <div class="h">차이</div><div class="gap" style="grid-column:2/4">실적 ${won(gapAmt)}원 · ${rk.leader_grade - m.grade}구간 · 전국 ${rk.national_rank - rk.leader_national_rank}계단 · 카테고리 ${(rk.leader_cat_count||0) - (rk.cat_count||0)}개 · 책임배송 ${(rk.leader_dlv_cat_count||0) - (rk.dlv_cat_count||0)}개</div>
+          </div>
+          ${rk.area_avg_direct != null ? `<div class="avgline">📊 ${rk.area} 노출업체 평균 대비 ${info.name} —
+            직접상담 <b>${direct ? direct.count : 0}건</b> vs 평균 ${rk.area_avg_direct}건 (${sgn((direct ? direct.count : 0) - rk.area_avg_direct)}) ·
+            계약 <b>${ct.contracts}건</b> vs 평균 ${rk.area_avg_contracts}건 (${sgn(ct.contracts - rk.area_avg_contracts)})</div>` : ''}
+          ${missHtml}</div>`;
+    }
+
+    // KPI 카드
+    const prog = pct(m.final_amount, m.target_amount);
+    const pm = mats.length > 1 ? mats[mats.length - 2] : null;
+    const pc = cons.length > 1 ? cons[cons.length - 2] : null;
+    const pt = tr.length > 1 ? tr[tr.length - 2] : null;
+    $('kpis').innerHTML = `
+      <div class="card kpi"><div class="label">건자재 현재 실적</div>
+        <div class="val">${man(m.final_amount)}<small>원</small></div>
+        <div class="foot">${m.grade}구간 <span class="tier" style="background:${TIER_COLOR[tierOf(m.grade)]};color:${m.grade>=5?'#fff':'#1F2328'}">${tierOf(m.grade)}</span> · 목표 대비 <b>${prog.toFixed(1)}%</b></div>
+        <div class="bar"><i style="width:${Math.min(prog, 100)}%"></i></div>
+        ${pm ? `<div class="dline">${pm.month} 대비 ${delta(m.final_amount, pm.final_amount, '원', { money: true })} ${delta(m.grade, pm.grade, '구간', { norate: true })}</div>` : ''}</div>
+      <div class="card kpi"><div class="label">계약 실적</div>
+        <div class="val">${ct.contracts}<small>건 / ${ct.target}건</small></div>
+        <div class="foot">달성률 <b>${pct(ct.contracts, ct.target).toFixed(0)}%</b></div>
+        <div class="bar"><i style="width:${Math.min(pct(ct.contracts, ct.target), 100)}%"></i></div>
+        ${pc ? `<div class="dline">${pc.month} 대비 ${delta(ct.contracts, pc.contracts, '건')}</div>` : ''}</div>
+      <div class="card kpi"><div class="label">이번 달 상담 신청</div>
+        <div class="val">${cTotal}<small>건</small></div>
+        <div class="foot">직접상담 ${direct ? direct.count : 0}건 (${pct(direct ? direct.count : 0, cTotal).toFixed(1)}%)</div></div>
+      <div class="card kpi"><div class="label">시공사례 방문자</div>
+        <div class="val">${won(t.case_visitors)}<small>명</small></div>
+        <div class="foot">${t.period} · 리뷰 방문자 ${won(t.review_visitors)}명</div>
+        ${pt ? `<div class="dline">${pt.month} 대비 ${delta(t.case_visitors, pt.case_visitors, '명')}</div>` : ''}</div>`;
+
+    // 건자재 진도율 도넛
+    $('matDonut').innerHTML = donut(
+      [{ v: Math.min(m.final_amount, m.target_amount), c: BLUE }, { v: Math.max(m.target_amount - m.final_amount, 0), c: GRAY }],
+      200, prog.toFixed(1) + '%', '목표 진도율');
+    const remain = Math.max(m.target_amount - m.final_amount, 0);
+    $('matLegend').innerHTML = `
+      <div><span class="dot" style="background:${BLUE}"></span>현재 실적 <b>${won(m.final_amount)}원</b></div>
+      <div><span class="dot" style="background:${GRAY}"></span>목표까지 남은 금액 <b>${won(remain)}원</b></div>
+      <div class="small">목표 ${won(m.target_amount)}원 (${goalGrade}구간)</div>
+      ${next && m.grade < goalGrade ? `<div class="small">다음 ${next.grade}구간까지 <b style="color:#1A73E8">${won(next.min_amount - m.final_amount)}원</b></div>` : ''}`;
+
+    const tiers = []; grades.forEach(g => { const t = tiers[tiers.length - 1]; if (t && t.name === g.tier) t.n++; else tiers.push({ name: g.tier, n: 1, first: g.grade }); });
+    $('ladder').innerHTML = grades.map(g => {
+      const cls = g.grade === m.grade ? 'now' : g.grade < m.grade ? 'done' : g.grade === goalGrade ? 'goal' : '';
+      return `<div class="${cls}" data-n="${g.grade}" title="${g.grade}구간: ${man(g.min_amount)}~${g.max_amount ? man(g.max_amount) : ''}">${g.grade}구간</div>`;
+    }).join('') + tiers.map(t => `<div class="tierlab${m.grade >= t.first && m.grade < t.first + t.n ? ' on' : ''}" style="grid-column:span ${t.n};border-top:3px solid ${TIER_COLOR[t.name]}">${t.name}</div>`).join('');
+    const cur = grades.find(g => g.grade === m.grade);
+    $('ladderNote').textContent = `현재 ${m.grade}구간 · ${tierOf(m.grade)} 등급 (${man(cur.min_amount)}~${cur.max_amount ? man(cur.max_amount) : ''}원) · 점선 = 목표 ${goalGrade}구간(${tierOf(goalGrade)}) · 등급: 최상위 10-11 / 상위 7-9 / 중상위 5-6 / 중하위 3-4 / 하위 1-2`;
+
+    // 카테고리
+    const cats = (m.categories || '').split(',').map(s => s.trim()).filter(Boolean);
+    const four = ['창호', '벽지', '욕실제품', '마루', '장판/데코타일'];
+    $('catDesc').innerHTML = `이번 달 발주 카테고리 <b style="color:#1A73E8">${m.category_count}개</b> · 건자재 결재 ${won(m.gmv)}원 · 책임배송 ${won(m.delivery_1p)}원
+      ${pm ? `<div class="dline">${pm.month} 대비 · 카테고리 ${delta(m.category_count, pm.category_count, '개')} · 결재 ${delta(m.gmv, pm.gmv, '원', { money: true })} · 책임배송 ${delta(m.delivery_1p, pm.delivery_1p, '원', { money: true })}</div>` : ''}`;
+    $('catChips').innerHTML = cats.map(c => `<span class="chip${four.includes(c) ? '' : ' off'}">${c}</span>`).join('') +
+      `<div class="small" style="width:100%;margin-top:6px">파란색 = 4대 의무발주 관련 카테고리</div>`;
+
+    // 월별 건자재 막대
+    const W = 420, H = 150, max = Math.max(...mats.map(x => x.final_amount), m.target_amount) * 1.15;
+    const bw = 56, gap = (W - 40 - bw * mats.length) / (mats.length + 1);
+    const ty = H - 24 - (m.target_amount / max) * (H - 44);
+    let bars = '';
+    mats.forEach((x, i) => {
+      const h = (x.final_amount / max) * (H - 44), xx = 40 + gap + i * (bw + gap), last = i === mats.length - 1;
+      bars += `<rect x="${xx}" y="${H - 24 - h}" width="${bw}" height="${h}" rx="6" fill="${last ? BLUE : BLUE3}"/>
+        <text x="${xx + bw / 2}" y="${H - 28 - h}" text-anchor="middle" font-size="11" font-weight="600" fill="#1F2328">${eok(x.final_amount)} · ${x.grade}구간 ${tierOf(x.grade)}</text>
+        <text x="${xx + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="#6B7280">${x.month}</text>`;
+    });
+    $('matTrend').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">
+      <line x1="36" x2="${W}" y1="${ty}" y2="${ty}" stroke="${BLUE}" stroke-dasharray="4 4"/>
+      <text x="0" y="${ty + 4}" font-size="11" fill="${BLUE}">목표</text>${bars}</svg>`;
+
+    // 계약 막대
+    const cmax = Math.max(...cons.map(x => x.contracts), ct.target) * 1.2;
+    const CW = 420, CH = 190, cbw = 64, cg = (CW - 40 - cbw * cons.length) / (cons.length + 1);
+    const cty = CH - 24 - (ct.target / cmax) * (CH - 44);
+    let cb = '';
+    cons.forEach((x, i) => {
+      const h = (x.contracts / cmax) * (CH - 44), xx = 40 + cg + i * (cbw + cg), last = i === cons.length - 1;
+      cb += `<rect x="${xx}" y="${CH - 24 - h}" width="${cbw}" height="${h}" rx="6" fill="${last ? BLUE : BLUE3}"/>
+        <text x="${xx + cbw / 2}" y="${CH - 30 - h}" text-anchor="middle" font-size="13" font-weight="700" fill="#1F2328">${x.contracts}건</text>
+        <text x="${xx + cbw / 2}" y="${CH - 8}" text-anchor="middle" font-size="12" fill="#6B7280">${x.month}</text>`;
+    });
+    $('contractDesc').textContent = `월 목표 ${ct.target}건 대비`;
+    $('contractChart').innerHTML = `<svg viewBox="0 0 ${CW} ${CH}" width="100%">
+      <line x1="36" x2="${CW}" y1="${cty}" y2="${cty}" stroke="${BLUE}" stroke-dasharray="4 4"/>
+      <text x="0" y="${cty + 4}" font-size="11" fill="${BLUE}">목표 ${ct.target}</text>${cb}</svg>
+      <div class="small">이번 달 ${ct.contracts}건 · 달성률 ${pct(ct.contracts, ct.target).toFixed(0)}%</div>
+      ${d.rank && d.rank.area_avg_contracts != null ? cmpBar(`${d.rank.area} 노출업체 평균 계약`, d.rank.area_avg_contracts, ct.contracts, info.name) : ''}`;
+
+    // 상담 도넛
+    const cc = [BLUE, BLUE2, BLUE3];
+    $('consultDesc').textContent = `${info.month_label} 상담 신청 ${cTotal}건 (기준일까지) · 리스팅+포트폴리오 = 직접상담`;
+    $('consultDonut').innerHTML = donut(consult.map((x, i) => ({ v: x.count, c: cc[i % 3] })), 190, cTotal + '건', '전체 상담');
+    $('consultLegend').innerHTML = consult.map((x, i) =>
+      `<div><span class="dot" style="background:${cc[i % 3]}"></span>${x.type} <b>${x.count}건</b> <span class="small">(${pct(x.count, cTotal).toFixed(1)}%)</span>
+       ${x.detail ? `<span class="small">· ${x.detail}</span>` : ''}</div>`).join('');
+    $('consultAvg').innerHTML = d.rank && d.rank.area_avg_direct != null ? cmpBar(`${d.rank.area} 노출업체 평균 직접상담`, d.rank.area_avg_direct, direct ? direct.count : 0, info.name) : '';
+
+    // 조회수
+    const p = tr.length > 1 ? tr[tr.length - 2] : null;
+    $('trafficDesc').textContent = `시공어드민 광고 성과(월간) · ${t.month} ${t.period} 집계` + (p ? ` · 비교: ${p.month} ${p.period}` : '');
+    const tk = [['노출 수', 'impressions'], ['클릭 수', 'clicks'], ['시공사례 방문자', 'case_visitors'], ['리뷰 방문자', 'review_visitors']];
+    $('traffic').innerHTML = tk.map(([lab, k]) => `
+      <div class="kpi" style="padding:6px 4px"><div class="label">${lab}</div>
+        <div class="val" style="font-size:22px">${won(t[k])}<small>명</small></div>
+        ${p ? `<div class="foot">${p.month} ${won(p[k])}명</div><div class="dline">${delta(t[k], p[k], '명')}</div>` : ''}</div>`).join('');
+
+    // 4대 의무발주
+    const rows = d.mandatory.sort((a, b) => a.sort_order - b.sort_order);
+    const items = [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']];
+    const started = r => r.stage === '종료·진행';
+    let ok = 0, miss = 0, pend = 0;
+    rows.forEach(r => items.forEach(([, k]) => {
+      if (!r['req_' + k]) return;
+      if (r['ord_' + k]) ok++; else if (started(r)) miss++; else pend++;
+    }));
+    $('mandSummary').innerHTML = `
+      <div>점검 현장 <b>${rows.length}</b>곳</div>
+      <div style="color:var(--ok)">발주 확인 <b>${ok}</b>건</div>
+      <div style="color:var(--warn)">진행·종료 현장 미발주 <b>${miss}</b>건</div>
+      <div style="color:var(--blue)">착공 전 발주 예정 <b>${pend}</b>건</div>
+      ${(() => { const sum = rows.reduce((s, r) => { const m = (r.required_items || '').match(/미발주 항목 계약금액 ([\d,]+)원/); return s + (m ? +m[1].replace(/,/g, '') : 0); }, 0);
+        return sum ? `<div style="color:var(--warn)">미발주 계약금액 <b>${won(sum)}</b>원</div>` : ''; })()}`;
+    let html = `<tr><th class="l">현장</th><th>담당자</th><th>공사기간</th>${items.map(i => `<th>${i[0]}</th>`).join('')}<th class="l">비고</th></tr>`;
+    let lastStage = '';
+    rows.forEach(r => {
+      if (r.stage !== lastStage) {
+        const lab = { '종료·진행': '11~12월 종료·진행 현장', '12월 착공': '12월 착공 현장', '1월 착공': '1월 착공 현장 (발주 예정)', '2월 착공(참고)': '2월 착공 현장 (참고)' }[r.stage] || r.stage;
+        html += `<tr class="grp"><td colspan="${5 + items.length}">${lab}</td></tr>`;
+        lastStage = r.stage;
+      }
+      const cells = items.map(([, k]) => {
+        if (!r['req_' + k]) return `<td>${r['ord_' + k] ? '<span class="st ok">발주</span>' : '<span class="st na">–</span>'}</td>`;
+        if (r['ord_' + k]) return `<td><span class="st ok">✅ 발주</span></td>`;
+        if (started(r)) return `<td><span class="st miss">⚠️ 미발주</span></td>`;
+        return `<td><span class="st pend">예정</span></td>`;
+      }).join('');
+      const need = items.filter(([, k]) => r['req_' + k] && !r['ord_' + k]).map(i => i[0]);
+      const note = r.note || (need.length === 0 ? '의무 항목 발주 완료' : (started(r) ? `${need.join('·')} 발주 확인 필요` : `${need.join('·')} 발주 예정`));
+      const hasItems = !!r.required_items;
+      html += `<tr${hasItems ? ' class="has-items"' : ''}><td class="l site">${r.site}</td><td>${r.manager || '-'}</td><td class="small">${r.period}</td>${cells}<td class="l small">${note}</td></tr>`;
+      if (hasItems) {
+        const lines = r.required_items.split('\n').map(s => s.trim()).filter(Boolean);
+        html += `<tr class="items"><td colspan="${5 + items.length}"><div class="req">
+          <div class="req-title">${started(r) ? '📋 필수 항목 발주 현황 (계약 = 계약서 ◆ 금액 · 발주 = CM Report 11·12월)' : '📌 발주해야 할 필수 항목 (계약서 ◆ 기준)'}</div>
+          ${lines.map(l => { const [k, v] = l.includes('|') ? l.split('|').map(s => s.trim()) : ['', l];
+            return `<div class="req-line">${k ? `<span class="req-k">${k}</span>` : ''}<span>${v}</span></div>`; }).join('')}
+        </div></td></tr>`;
+      }
+    });
+    $('mand').innerHTML = html;
+  }
+
+  async function load() {
+    if (SUPABASE_URL.startsWith('YOUR')) { render(SAMPLE); return; }   // 연결 전에는 샘플로 미리보기
+    try {
+      const { createClient } = supabase;
+      const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+      const by = t => db.from(t).select('*').eq('partner_id', PARTNER);
+      const [info, grades, material, contract, consult, traffic, mandatory, rank] = await Promise.all([
+        by('partner_info'), db.from('material_grade').select('*'), by('partner_material'),
+        by('partner_contract'), by('partner_consult'), by('partner_traffic'), by('partner_mandatory'), by('partner_rank')]);
+      const errs = [info, grades, material, contract, consult, traffic, mandatory, rank].filter(r => r.error);
+      if (errs.length) throw new Error(errs[0].error.message);
+      if (!info.data.length) throw new Error(`업체번호 ${PARTNER} 데이터가 없습니다`);
+      render({ info: info.data[0], grades: grades.data, material: material.data, contract: contract.data,
+               consult: consult.data, traffic: traffic.data, mandatory: mandatory.data, rank: rank.data[0] });
+    } catch (e) {
+      $('err').style.display = 'block';
+      $('err').textContent = '데이터를 불러오지 못했어요: ' + e.message + ' (F12 → Console 확인)';
+      console.error(e);
+    }
+  }
+
+  // 연결 전 미리보기용 샘플 (Supabase에 넣는 값과 같음)
+  const T = true, F = false;
+  const SAMPLE = {
+    rank: { area: '성남', area_rank: 5, prev_area_rank: 4, national_rank: 12, prev_ranks: '10월 6등 · 11월 4등', leader_name: '아키트디자인', leader_amount: 208950354, leader_grade: 9, leader_national_rank: 2,
+      cat_count: 7, dlv_cat_count: 4, dlv_cats: '마루, 벽지, 장판/데코타일, 주방기기/가전',
+      leader_cat_count: 11, leader_dlv_cat_count: 8, leader_dlv_cats: '도어, 마루, 목자재/철물, 벽지, 욕실제품, 장판/데코타일, 주방기기/가전, 타일',
+      missing_cats: '제작가구|121859446\n목자재/철물|23143850\n에어컨|9939000\n도어|3267160', area_avg_direct: 14.8, area_avg_contracts: 2.2 },
+    info: { partner_id: '2373', name: '아이케이디 디자인', area: '성남시', month_label: '2026년 12월', as_of: '2026-12-19' },
+    grades: [[1,0,5e6,'하위'],[2,5e6,2e7,'하위'],[3,2e7,4e7,'중하위'],[4,4e7,6e7,'중하위'],[5,6e7,8e7,'중상위'],[6,8e7,1e8,'중상위'],[7,1e8,1.5e8,'상위'],[8,1.5e8,2e8,'상위'],[9,2e8,2.5e8,'상위'],[10,2.5e8,3e8,'최상위'],[11,3e8,null,'최상위']]
+      .map(([grade, min_amount, max_amount, tier]) => ({ grade, min_amount, max_amount, tier })),
+    material: [
+      { sort_order: 1, month: '10월', final_amount: 112465380, grade: 7, target_amount: 1e8, gmv: 145102899, delivery_1p: 41698571, category_count: 7 },
+      { sort_order: 2, month: '11월', final_amount: 114553517, grade: 7, target_amount: 1e8, gmv: 145465335, delivery_1p: 49802547, category_count: 9 },
+      { sort_order: 3, month: '12월', final_amount: 75679420, grade: 5, target_amount: 1e8, gmv: 88439599, delivery_1p: 51322136, category_count: 7,
+        categories: '마루, 벽지, 욕실제품, 타일, 창호, 장판/데코타일, 주방기기/가전' }],
+    contract: [{ sort_order: 1, month: '10월', contracts: 6, target: 15 }, { sort_order: 2, month: '11월', contracts: 13, target: 15 }, { sort_order: 3, month: '12월', contracts: 10, target: 15 }],
+    consult: [{ sort_order: 1, type: '직접상담', count: 23, detail: '리스팅 22 · 포트폴리오 1' }, { sort_order: 2, type: '간편상담', count: 29 }, { sort_order: 3, type: '파트너사등록', count: 33 }],
+    traffic: [
+      { sort_order: 1, month: '11월', period: '11.01~11.30', impressions: 5177, clicks: 3499, case_visitors: 14305, review_visitors: 307 },
+      { sort_order: 2, month: '12월', period: '12.01~12.18', impressions: 3096, clicks: 2279, case_visitors: 4612, review_visitors: 196 }],
+    mandatory: [
+      ['성남 분당 봇들마을4단지', '이영우', '11.10 ~ 12.16', '종료·진행', T, F, T, T, T, T, T, T, null,
+        "창호 | ⚠️ 미발주 · 계약 5,668,229원 — 거실 확장 샤시 1 · 현관 입구 샤시 1 · 발코니 터닝도어 2 · 양중·철거·사춤\n도배 | ✅ 발주 3,560,000원 · 계약 1,499,991원 — 실크벽지 21롤 (디아망 포티스 그레이 6 + 화이트톤 15)\n욕실 | ✅ 발주 5,612,960원 · 계약 1,856,069원 — 양변기 2 · 세면대 1 · 세면수전 2 · 샤워수전 2 · 상부장 2 · 악세사리세트 2 (환풍기 0EA 기재)\n바닥 | ✅ 발주 13,129,380원 · 계약 5,923,620원 — 강마루 블론테 헤이즈 오크 36평\n합계 | 계약 필수 14,947,909원 · 실제 발주 22,302,340원 · 미발주 항목 계약금액 5,668,229원"],
+      ['광주 태전아이파크', '강상우', '11.23 ~ 12.08', '종료·진행', F, F, T, T, T, F, T, T, null,
+        "도배 | ✅ 발주 1,200,000원 · 계약 927,265원 — 실크벽지 디아망 화이트톤 17롤\n욕실 | ⚠️ 미발주 · 계약 1,908,175원 — 양변기 1 · 세면대 2 · 세면수전 2 · 샤워수전 2 · 상부장 2 · 악세사리 6\n바닥 | ✅ 발주 4,329,150원 · 계약 3,354,129원 — 강마루 마뷸러스 리브 모로칸 크림 27평\n합계 | 계약 필수 6,189,569원 · 실제 발주 5,529,150원 · 미발주 항목 계약금액 1,908,175원"],
+      ['성남 분당 대림아크로텔', '최홍규', '11.30 ~ 12.22', '종료·진행', T, F, T, T, T, F, T, T, null,
+        "창호 | ⚠️ 미발주 · 계약 2,590,000원 — 덧대기 창 1EA\n도배 | ✅ 발주 434,500원 · 계약 430,908원 — 실크벽지 베스트 그레이톤 12롤\n욕실 | ⚠️ 미발주 · 계약 664,543원 — 양변기 1 · 세면대 1 · 세면수전 1 · 욕조수전 1 · 환풍기 1 · 악세사리 3\n바닥 | ✅ 발주 1,991,600원 · 계약 1,749,085원 — 강마루 프리미엄 합판 애쉬 콘크리트 13평\n합계 | 계약 필수 5,434,536원 · 실제 발주 2,426,100원 · 미발주 항목 계약금액 3,254,543원"],
+      ['성남 분당 이매촌삼성', '김나영', '11.30 ~ 12.31', '종료·진행', T, T, T, F, T, F, F, F, null,
+        "창호 | ✅ 발주 4,620,000원 · 계약 4,150,000원 — KCC 창호 1식 + 철거·양중·부자재\n도배 | ⚠️ 미발주 · 계약 933,634원 — 실크벽지 베스트 화이트톤 26롤\n욕실 | ⚠️ 미발주 · 계약 1,867,554원 — 양변기 2 · 세면대 2 · 세면수전 2 · 욕조수전 2 · 상부장 2 · 환풍기 2 · 악세사리 8\n합계 | 계약 필수 6,951,188원 · 실제 발주 4,620,000원 · 미발주 항목 계약금액 2,801,188원"],
+      ['성남 수정 산성역자이푸르지오 2단지', '강수영', '12.08 ~ 12.24', '종료·진행', F, F, T, T, F, F, T, T, null,
+        "도배 | ✅ 발주 987,000원 · 계약 754,089원 — 실크벽지 베스트 화이트톤 21롤\n바닥 | ✅ 발주 3,322,800원 · 계약 2,784,000원 — 강마루 그랜드 텍스쳐 본 오크 24평\n합계 | 계약 필수 3,538,089원 · 실제 발주 4,309,800원 · 미발주 항목 계약금액 0원"],
+      ['용인 수지 신정마을현대프라임', '강상우', '12.14 ~ 27.02.01', '12월 착공', T, F, T, F, T, F, T, F, "12.14 착공 — 4대 항목 아직 발주 없음",
+        "창호 | KCC 빌라즈 전체 창호 교체 1식 + 터닝도어 2 + 양중·철거 — 13,600,000원\n도배 | 실크벽지 디아망 아이보리/베이지톤 28롤 — 1,527,260원\n욕실 | 양변기 2 · 세면대 2 · 욕조수전 2 · 상부장 2 · 조명거울 1 · 악세사리세트 2 · 환풍기 1 — 2,437,583원\n바닥 | 강마루 마뷸러스 리브 젠틀판타지 43평 — 5,341,761원\n합계 | 필수 발주 22,906,604원 (12.14 착공 후 CM Report 11·12월 발주 0건)"],
+      ['용인 기흥 백현마을동일하이빌', '장선근', '12.18 ~ 27.02.28', '12월 착공', T, F, T, F, T, F, T, F, null,
+        "창호 | LX 본사완성창 1식 + 철거·사춤·부자재·양중 — 25,970,000원\n도배 | 실크벽지 디아망 화이트톤 35롤 — 1,909,075원\n욕실 | 원피스 양변기 2 · 악세사리 5종 2 · 2단 수건선반 2 · 상부장 2 · 환풍기 2 — 2,623,324원\n바닥 | 강마루 마뷸러스 듀스 웜 브라이트 53평 — 8,817,239원\n합계 | 필수 발주 39,319,638원"],
+      ['화성 동탄 더샵센트럴시티', '이대훈', '27.01.11 ~ 02.19', '1월 착공', F, F, T, F, T, F, T, F, null,
+        "도배 | 실크벽지 디아망 아이보리/베이지톤 23롤 — 1,254,535원\n욕실 | 세면수전 2 · 샤워욕조수전 2 · 상부장 2 · 환풍기 1 — 1,666,362원\n바닥 | 장판 엑스컴포트 38평 — 3,762,000원\n합계 | 필수 발주 6,682,897원"],
+      ['수원 영통 래미안영통마크원 2단지', '장세라', '27.01.14 ~ 02.15', '1월 착공', F, F, T, F, T, F, T, F, null,
+        "도배 | 실크벽지 디아망 화이트톤 29롤 — 1,581,805원\n욕실 | 양변기 2 · 세면대 2 · 세면수전 2 · 샤워욕조수전 1 · 레인샤워수전 1 · 상부장 2 · 조명거울 2 · 환풍기 2 · 악세사리 7 — 3,410,879원\n바닥 | 강마루 그랜드 텍스쳐 본 오크 51평 — 5,916,000원\n합계 | 필수 발주 10,908,684원"],
+      ['화성 동탄 쌍용플래티넘', '임영은', '27.01.18 ~ 02.24', '1월 착공', F, F, T, F, T, F, T, F, null,
+        "도배 | 실크벽지 디아망 화이트톤 16롤 + 베스트 화이트톤 12롤 — 1,303,628원\n욕실 | 양변기 1 · 세면수전 1 · 욕조수전 2 · 조명거울 2 · 하부장 1 · 환풍기 1 · 악세사리 4 — 1,754,441원\n바닥 | SPC마루 에디톤 스톤 솔티 크림 42평 — 5,670,000원\n합계 | 필수 발주 8,728,069원"],
+      ['용인 수지 현대아파트', '장선근', '27.01.25 ~ 04.02', '1월 착공', T, F, T, F, T, F, T, F, null,
+        "창호 | 창호 8개소 + 터닝도어 2 — 8,087,867원\n도배 | 실크벽지 베스트 아이보리/베이지톤 20롤 — 718,180원\n욕실 | 양변기 2 · 세면대 1 · 세면수전 1 · 욕조수전 2 · 환풍기 2 · 악세사리 10 — 1,298,356원\n바닥 | 강마루 그랜드 텍스쳐 본 오크 31평 — 3,596,000원\n합계 | 필수 발주 13,700,403원"],
+      ['성남 분당 상록마을보성', '장선근', '27.02.03 ~ 03.11', '2월 착공(참고)', T, F, T, F, T, F, T, F, null,
+        "창호 | 창호 8개소 + 터닝도어 2 + 철거·양중·사춤·부속 — 9,601,402원\n도배 | 실크벽지 베스트 화이트톤 16롤 — 574,544원\n욕실 | 양변기 1 · 세면대 1 · 욕조수전 1 · 세면수전 1 · 악세사리 3 (환풍기는 0EA로 기재) — 534,541원\n바닥 | 강마루 그랜드 텍스쳐 브라이트 오크 26평 — 3,016,000원\n합계 | 필수 발주 13,726,487원"]
+    ].map((r, i) => ({ sort_order: i + 1, site: r[0], manager: r[1], period: r[2], stage: r[3],
+        req_window: r[4], ord_window: r[5], req_wallpaper: r[6], ord_wallpaper: r[7],
+        req_bath: r[8], ord_bath: r[9], req_floor: r[10], ord_floor: r[11], note: r[12] || null, required_items: r[13] || null }))
+  };
+
+  load();
+</script>
+</body>
+</html>
