@@ -109,6 +109,16 @@
   .legend .pace,.legend .pace div{display:block;width:100%}
   .pace{margin-top:10px;padding:10px 12px;background:var(--gray-l);border-radius:10px;font-size:12px;color:var(--sub);line-height:1.8}
   .pace b{color:#1F2328}
+  .search{position:relative;max-width:420px;margin:0 0 18px auto}
+  .search input{width:100%;box-sizing:border-box;padding:11px 14px 11px 38px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff}
+  .search input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px #E8F0FD}
+  .search .ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--sub);font-size:14px;pointer-events:none}
+  .search ul{position:absolute;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.08);z-index:20;max-height:320px;overflow:auto;display:none}
+  .search li{display:flex;justify-content:space-between;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;font-size:14px}
+  .search li small{color:var(--sub)}
+  .search li.on,.search li:hover{background:#E8F0FD}
+  .search li.cur{font-weight:700}
+  .search .none{padding:9px 10px;color:var(--sub);font-size:13px}
   #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
   @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
   @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
@@ -116,6 +126,11 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="search">
+    <span class="ico">🔍</span>
+    <input id="q" type="search" autocomplete="off" placeholder="업체명·업체번호·초성 검색 (예: 아이, 2373, ㅇㅇㅋ)">
+    <ul id="qlist"></ul>
+  </div>
   <div id="err"></div>
   <header>
     <div>
@@ -552,11 +567,61 @@
       </div>`; })() : ''}`;
   }
 
+  // ── 업체 검색: 업체명(부분·초성) 또는 업체번호 → ?partner=업체번호 로 이동 ──
+  const CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+  const choOf = str => [...str].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? CHO[Math.floor(c / 588)] : ch; }).join('');
+  const flat = v => String(v || '').replace(/주식회사|\(주\)|㈜/g, '').replace(/[\s.,()\-·]/g, '').toLowerCase();
+  let PARTNERS = [], qIdx = -1;
+  function setupSearch(list) {
+    PARTNERS = list.map(p => ({ id: String(p.partner_id), name: String(p.name || '').trim(), area: p.area || '' }))
+      .map(p => Object.assign(p, { f: flat(p.name), c: choOf(flat(p.name)) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    const q = $('q'), ul = $('qlist');
+    const find = v => {
+      const k = flat(v); if (!k) return PARTNERS;
+      const isCho = /^[ㄱ-ㅎ]+$/.test(k);
+      return PARTNERS.map(p => {
+        let score = -1;
+        if (p.id === k) score = 0; else if (p.id.startsWith(k)) score = 1;
+        else if (p.f.startsWith(k)) score = 2; else if (p.f.includes(k)) score = 3;
+        else if (isCho && p.c.startsWith(k)) score = 4; else if (isCho && p.c.includes(k)) score = 5;
+        else if (choOf(k) !== k && p.c.startsWith(choOf(k))) score = 6;   // 입력 중인 글자(예: '아잌')도 초성으로 비교
+        return { p, score };
+      }).filter(x => x.score >= 0).sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name, 'ko')).map(x => x.p);
+    };
+    const go = p => { if (p) location.search = '?partner=' + encodeURIComponent(p.id); };
+    const draw = () => {
+      const r = find(q.value).slice(0, 30);
+      qIdx = r.length ? 0 : -1;
+      ul.innerHTML = r.length ? r.map((p, i) => `<li data-i="${i}" class="${i === qIdx ? 'on' : ''}${p.id === PARTNER ? ' cur' : ''}"><span>${p.name}</span><small>${p.id}${p.area ? ' · ' + p.area : ''}</small></li>`).join('')
+        : '<div class="none">찾는 업체가 없어요 (대시보드에 등록된 업체만 검색돼요)</div>';
+      ul.style.display = 'block';
+      ul.querySelectorAll('li').forEach(li => li.onmousedown = e => { e.preventDefault(); go(r[+li.dataset.i]); });
+      ul._r = r;
+    };
+    q.addEventListener('input', draw);
+    q.addEventListener('focus', draw);
+    q.addEventListener('blur', () => setTimeout(() => ul.style.display = 'none', 120));
+    q.addEventListener('keydown', e => {
+      const lis = [...ul.querySelectorAll('li')];
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); if (!lis.length) return;
+        qIdx = (qIdx + (e.key === 'ArrowDown' ? 1 : -1) + lis.length) % lis.length;
+        lis.forEach((li, i) => li.classList.toggle('on', i === qIdx)); lis[qIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault(); const r = ul._r || find(q.value);
+        if (r && r.length) go(r[Math.max(qIdx, 0)]);
+        else if (/^\d+$/.test(q.value.trim())) location.search = '?partner=' + q.value.trim();
+      } else if (e.key === 'Escape') { ul.style.display = 'none'; q.blur(); }
+    });
+  }
+
   async function load() {
-    if (SUPABASE_URL.startsWith('YOUR')) { applyLive(SAMPLE, SAMPLE_LIVE); render(SAMPLE); renderLive(SAMPLE_LIVE); return; }   // 연결 전에는 샘플로 미리보기
+    if (SUPABASE_URL.startsWith('YOUR')) { setupSearch([SAMPLE.info, { partner_id: '14622', name: '디자인하임', area: '성남시' }]); applyLive(SAMPLE, SAMPLE_LIVE); render(SAMPLE); renderLive(SAMPLE_LIVE); return; }   // 연결 전에는 샘플로 미리보기
     try {
       const { createClient } = supabase;
       const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+      db.from('partner_info').select('partner_id,name,area').then(r => { if (!r.error) setupSearch(r.data); });
       const by = t => db.from(t).select('*').eq('partner_id', PARTNER);
       const [info, grades, material, contract, consult, traffic, mandatory, rank] = await Promise.all([
         by('partner_info'), db.from('material_grade').select('*'), by('partner_material'),
