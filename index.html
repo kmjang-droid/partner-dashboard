@@ -700,8 +700,9 @@
   async function loadRE() {
     if (RE.loaded) return;
     RE.loaded = true;
+    for (let i = 0; i < 100 && !window.__db; i++) await new Promise(r => setTimeout(r, 100));   // 첫 화면 연결을 최대 10초 기다림
     const db = window.__db;
-    if (!db) { $('reDesc').textContent = 'Supabase에 연결되면 표시돼요.'; return; }
+    if (!db) { RE.loaded = false; $('reDesc').textContent = 'Supabase에 연결되면 표시돼요.'; return; }
     try {
       loadCss('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css');
       const [, cx, pr, sm] = await Promise.all([
@@ -723,8 +724,9 @@
       $('reCity').onchange = e => { RE.city = e.target.value; drawRE(true); };
       $('reArea').onchange = e => { RE.area = e.target.value; drawRE(false); };
       RE.map = L.map('reMap', { preferCanvas: true, zoomControl: true }).setView([37.4, 127.1], 9);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd',
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(RE.map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors' }).addTo(RE.map);
+      document.querySelector('#reMap .leaflet-tile-pane').style.filter = 'grayscale(0.85) brightness(1.06)';   // 바탕지도는 연하게, 단지 원이 잘 보이게
       drawRE(true);
     } catch (e) {
       $('reDesc').textContent = '부동산 데이터를 불러오지 못했어요: ' + e.message;
