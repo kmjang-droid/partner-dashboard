@@ -97,6 +97,18 @@
   .req-line{display:flex;gap:10px;font-size:12.5px;padding:3px 0}
   .req-k{flex:0 0 38px;font-weight:700;color:var(--ink)}
   .note{color:var(--sub);font-size:12px;margin-top:10px}
+  .live .row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .live .blk{border:1px solid var(--line);border-radius:12px;padding:14px}
+  .live .split{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:10px;background:var(--gray-l)}
+  .live .split i{display:block;height:100%}
+  .live .lg{font-size:12px;color:var(--sub);margin-top:6px}
+  .live .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
+  .live .badge{display:inline-block;font-size:11px;font-weight:700;color:#0A7F3F;background:#E6F6EC;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+  @media (max-width:900px){.live .row{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:520px){.live .row{grid-template-columns:1fr}}
+  .legend .pace,.legend .pace div{display:block;width:100%}
+  .pace{margin-top:10px;padding:10px 12px;background:var(--gray-l);border-radius:10px;font-size:12px;color:var(--sub);line-height:1.8}
+  .pace b{color:#1F2328}
   #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
   @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
   @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
@@ -114,6 +126,8 @@
   </header>
 
   <section class="rankbar" id="rank"></section>
+
+  <section class="card live" id="live" style="margin-top:16px;display:none"></section>
 
   <section class="grid g4" id="kpis" style="margin-top:16px"></section>
 
@@ -224,6 +238,7 @@
     const info = d.info;
     $('title').innerHTML = `${info.name}<span class="tag">${info.month_label}</span>`;
     $('meta').textContent = `업체번호 ${info.partner_id} · ${info.area} 상권`;
+    window.__asof = info.as_of;
     $('asof').innerHTML = `데이터 기준일 ${info.as_of}<br><span style="font-size:12px">전월 대비: <span class="up">▲ 상승</span> · <span class="down">▼ 하락</span> (이번 달은 기준일까지 누적)</span>`;
 
     const mats = d.material.sort((a, b) => a.sort_order - b.sort_order);
@@ -312,7 +327,19 @@
       <div><span class="dot" style="background:${BLUE}"></span>현재 실적 <b>${won(m.final_amount)}원</b></div>
       <div><span class="dot" style="background:${GRAY}"></span>목표까지 남은 금액 <b>${won(remain)}원</b></div>
       <div class="small">목표 ${won(m.target_amount)}원 (${goalGrade}구간)</div>
-      ${next && m.grade < goalGrade ? `<div class="small">다음 ${next.grade}구간까지 <b style="color:#1A73E8">${won(next.min_amount - m.final_amount)}원</b></div>` : ''}`;
+      ${next ? `<div class="small">다음 ${next.grade}구간까지 <b style="color:#1A73E8">${won(next.min_amount - m.final_amount)}원</b></div>` : ''}
+      ${(() => { // 자동 갱신 중이면 월 경과율·월말 예상 실적 표시
+        if (!m.live || !m.asof) return '';
+        const y = +m.asof.slice(0, 4), mo = +m.asof.slice(5, 7), day = +m.asof.slice(8, 10);
+        const dim = new Date(y, mo, 0).getDate(), left = dim - day;
+        const proj = Math.round(m.final_amount / day * dim);
+        const pg = grades.filter(g => proj >= g.min_amount && (g.max_amount == null || proj < g.max_amount)).pop();
+        return `<div class="pace">
+          <div>월 경과 <b>${day}/${dim}일 (${(day / dim * 100).toFixed(1)}%)</b> · 목표 진도율 <b>${prog.toFixed(1)}%</b>
+            <span class="${prog >= day / dim * 100 ? 'up' : 'down'}">${prog >= day / dim * 100 ? '▲ 경과율보다 빠름' : '▼ 경과율보다 느림'}</span></div>
+          <div>지금 속도면 월말 예상 <b>${won(proj)}원</b> (${pg ? pg.grade + '구간 · ' + pg.tier : '-'})</div>
+          ${remain > 0 && left > 0 ? `<div>목표까지 남은 ${left}일 동안 하루 평균 <b>${won(Math.ceil(remain / left))}원</b> 필요</div>` : remain <= 0 ? `<div class="up">목표 달성 ✓</div>` : ''}
+        </div>`; })()}`;
 
     const tiers = []; grades.forEach(g => { const t = tiers[tiers.length - 1]; if (t && t.name === g.tier) t.n++; else tiers.push({ name: g.tier, n: 1, first: g.grade }); });
     $('ladder').innerHTML = grades.map(g => {
@@ -427,8 +454,90 @@
     $('mand').innerHTML = html;
   }
 
+  // 자동 갱신 값(partner_live)이 있으면 이번 달 계약 수·상담 인입을 그 값으로 바꿔서 그림
+  function applyLive(d, rows) {
+    const c = (rows || []).slice().sort((a, b) => a.month < b.month ? 1 : -1)[0];
+    if (!c) return;
+    const label = `${+c.month.slice(5, 7)}월`;
+    if (c.contracts != null) {
+      let row = d.contract.find(r => r.month === label);
+      if (!row) { const last = d.contract.slice().sort((a, b) => b.sort_order - a.sort_order)[0];
+        row = { sort_order: (last ? last.sort_order : 0) + 1, month: label, target: last ? last.target : 10 }; d.contract.push(row); }
+      row.contracts = c.contracts;
+    }
+    if (c.material_score != null) {
+      const g = d.grades.slice().sort((x, y) => x.grade - y.grade)
+        .filter(x => c.material_score >= x.min_amount && (x.max_amount == null || c.material_score < x.max_amount)).pop();
+      let row = d.material.find(r => r.month === label);
+      if (!row) { const last = d.material.slice().sort((x, y) => y.sort_order - x.sort_order)[0];
+        row = { sort_order: (last ? last.sort_order : 0) + 1, month: label, target_amount: last ? last.target_amount : 1e8 }; d.material.push(row); }
+      Object.assign(row, { final_amount: c.material_score, grade: g ? g.grade : 1, gmv: c.gmv, delivery_1p: c.dlv_revenue,
+        category_count: c.category_count, categories: c.categories, live: true, asof: c.last_sale_date });
+    }
+    if (c.inflow_simple != null) {
+      d.consult = [
+        { sort_order: 1, type: '직접상담', count: (c.inflow_listing || 0) + (c.inflow_portfolio || 0), detail: `리스팅 ${c.inflow_listing || 0} · 포트폴리오 ${c.inflow_portfolio || 0}` },
+        { sort_order: 2, type: '간편상담', count: c.inflow_simple || 0 },
+        { sort_order: 3, type: '파트너사등록', count: c.inflow_partner || 0 }];
+    }
+  }
+
+  // 건자재 거래액·매출 (Daily_건자재 → Apps Script → partner_live, 1시간마다 갱신)
+  function renderLive(rows) {
+    const el = $('live');
+    if (!rows || !rows.length) { el.style.display = 'none'; return; }
+    rows.sort((a, b) => a.month < b.month ? 1 : -1);
+    const c = rows[0], p = rows[1];
+    const md = v => v ? `${+v.slice(5, 7)}.${v.slice(8, 10)}` : '';
+    const mon = v => `${+v.slice(5, 7)}월`;
+    const upd = c.updated_at ? new Date(c.updated_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const split = (a1, a3) => { const t = (a1 || 0) + (a3 || 0) || 1;
+      return `<div class="split"><i style="width:${Math.max(0, a1) / t * 100}%;background:var(--blue)"></i><i style="width:${Math.max(0, a3) / t * 100}%;background:#9DC2F5"></i></div>
+        <div class="lg"><span class="dot" style="background:var(--blue)"></span>1P ${won(a1)}원 · <span class="dot" style="background:#9DC2F5"></span>3P ${won(a3)}원</div>`; };
+    const same = `전월 같은 기간(${mon(p ? p.month : c.month)} 1일~${c.last_sale_date ? +c.last_sale_date.slice(8, 10) : ''}일)`;
+    el.style.display = 'block';
+    $('asof').innerHTML = `자동 갱신 ${upd} (매출일 ${md(c.last_sale_date)}까지) · 순위·조회수·의무발주 기준일 ${(window.__asof || '')}<br><span style="font-size:12px">전월 대비: <span class="up">▲ 상승</span> · <span class="down">▼ 하락</span> (이번 달은 기준일까지 누적)</span>`;
+    el.innerHTML = `<h2>건자재 거래액 · 실적 · 계약 <span class="badge">● 자동 갱신</span></h2>
+      <div class="desc">${mon(c.month)} 1일 ~ ${md(c.last_sale_date)} 매출일 기준 · 2026 O2O Sales Dashboard [Daily_건자재] · 마지막 갱신 ${upd} · 취소·환불(음수) 포함</div>
+      <div class="row">
+        <div class="blk kpi"><div class="label">${mon(c.month)} 건자재 거래액 (GMV)</div>
+          <div class="val">${man(c.gmv)}<small>원</small></div><div class="foot">${won(c.gmv)}원</div>${split(c.gmv_1p, c.gmv_3p)}</div>
+        <div class="blk kpi"><div class="label">${mon(c.month)} 건자재 매출</div>
+          <div class="val">${man(c.revenue)}<small>원</small></div><div class="foot">${won(c.revenue)}원 · 거래액 대비 ${c.gmv ? (c.revenue / c.gmv * 100).toFixed(1) : 0}%</div>${split(c.revenue_1p, c.revenue_3p)}</div>
+        <div class="blk kpi"><div class="label">${same} 대비</div>
+          <div class="foot" style="margin-top:8px">거래액 ${won(c.prev_gmv_same)}원</div><div class="dline">${delta(c.gmv, c.prev_gmv_same, '원', { money: true })}</div>
+          <div class="foot" style="margin-top:8px">매출 ${won(c.prev_revenue_same)}원</div><div class="dline">${delta(c.revenue, c.prev_revenue_same, '원', { money: true })}</div></div>
+        ${p ? `<div class="blk kpi"><div class="label">${mon(p.month)} 전체 (확정)</div>
+          <div class="foot" style="margin-top:8px">거래액 <b>${won(p.gmv)}</b>원</div><div class="lg">1P ${won(p.gmv_1p)} · 3P ${won(p.gmv_3p)}</div>
+          <div class="foot" style="margin-top:8px">매출 <b>${won(p.revenue)}</b>원</div><div class="lg">1P ${won(p.revenue_1p)} · 3P ${won(p.revenue_3p)}</div>
+          <div class="lg">${mon(c.month)} 진도 거래액 ${p.gmv ? (c.gmv / p.gmv * 100).toFixed(0) : 0}% · 매출 ${p.revenue ? (c.revenue / p.revenue * 100).toFixed(0) : 0}%</div></div>` : ''}
+      </div>
+      ${c.material_score != null ? `<div class="row" style="margin-top:16px">
+        <div class="blk kpi" style="grid-column:span 4"><div class="label">${mon(c.month)} 건자재 실적 (구간 산정) = (거래액 − 책임배송 거래액) × 0.7 + 책임배송 매출 + 주방 + 도배</div>
+          <div class="foot" style="margin-top:8px;font-size:13px">(${won(c.gmv)} − ${won(c.dlv_gmv)}) × 0.7 + ${won(c.dlv_revenue)} + 주방 ${won(c.kitchen)} + 도배 ${won(c.wallpaper)} = <b style="color:var(--blue);font-size:15px">${won(c.material_score)}원</b></div>
+          <div class="lg">책임배송 = 마루 · 장판/데코타일 · 도어 · 벽지 · 목자재/철물 · 욕실제품 · 필름 · 타일 1P (매출은 부가세 제외) · 주방·도배 = Daily_키친b2b 매출</div></div>
+      </div>` : ''}
+      ${c.contracts != null ? (() => {
+        const types = [['간편상담', c.contracts_simple, '#9DC2F5'], ['직접신청(리스팅)', c.contracts_listing, 'var(--blue)'], ['포트폴리오', c.contracts_portfolio, '#0B4FA8'],
+                       ['파트너사', c.contracts_partner, '#C9CED6'], ['미확인', c.contracts_unknown, '#E5E7EB']];
+        const tot = c.contracts || 0, t = tot || 1;
+        const inflow = (c.inflow_simple || 0) + (c.inflow_listing || 0) + (c.inflow_portfolio || 0) + (c.inflow_partner || 0);
+        const direct = (c.contracts_listing || 0) + (c.contracts_portfolio || 0), directIn = (c.inflow_listing || 0) + (c.inflow_portfolio || 0);
+        return `<div class="row" style="margin-top:16px">
+        <div class="blk kpi"><div class="label">${mon(c.month)} 계약 (계약일 기준)</div>
+          <div class="val">${tot}<small>건</small></div><div class="foot">계약 거래액 ${won(c.contract_amount)}원</div></div>
+        <div class="blk kpi" style="grid-column:span 2"><div class="label">인입경로별 계약</div>
+          <div class="split" style="height:12px">${types.map(([, v, col]) => `<i style="width:${(v || 0) / t * 100}%;background:${col}"></i>`).join('')}</div>
+          <div class="lg">${types.filter(x => x[1]).map(([n, v, col]) => `<span class="dot" style="background:${col}"></span>${n} <b>${v}</b>건`).join(' · ') || '계약 없음'}</div></div>
+        <div class="blk kpi"><div class="label">상담 인입 → 계약</div>
+          <div class="foot" style="margin-top:8px">전체 인입 <b>${inflow}</b>건 · 계약 ${tot}건 (${inflow ? (tot / inflow * 100).toFixed(1) : 0}%)</div>
+          <div class="foot" style="margin-top:6px">직접신청 인입 <b>${directIn}</b>건 → 계약 ${direct}건 (${directIn ? (direct / directIn * 100).toFixed(1) : 0}%)</div>
+          <div class="foot" style="margin-top:6px">간편상담 인입 <b>${c.inflow_simple || 0}</b>건 → 계약 ${c.contracts_simple || 0}건</div></div>
+      </div>`; })() : ''}`;
+  }
+
   async function load() {
-    if (SUPABASE_URL.startsWith('YOUR')) { render(SAMPLE); return; }   // 연결 전에는 샘플로 미리보기
+    if (SUPABASE_URL.startsWith('YOUR')) { applyLive(SAMPLE, SAMPLE_LIVE); render(SAMPLE); renderLive(SAMPLE_LIVE); return; }   // 연결 전에는 샘플로 미리보기
     try {
       const { createClient } = supabase;
       const db = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -439,8 +548,14 @@
       const errs = [info, grades, material, contract, consult, traffic, mandatory, rank].filter(r => r.error);
       if (errs.length) throw new Error(errs[0].error.message);
       if (!info.data.length) throw new Error(`업체번호 ${PARTNER} 데이터가 없습니다`);
-      render({ info: info.data[0], grades: grades.data, material: material.data, contract: contract.data,
-               consult: consult.data, traffic: traffic.data, mandatory: mandatory.data, rank: rank.data[0] });
+      const live = await db.from('partner_live').select('*').eq('partner_id', PARTNER).order('month', { ascending: false }).limit(2);
+      if (live.error) console.warn('partner_live:', live.error.message);
+      const lv = live.error ? [] : live.data;
+      const d = { info: info.data[0], grades: grades.data, material: material.data, contract: contract.data,
+                  consult: consult.data, traffic: traffic.data, mandatory: mandatory.data, rank: rank.data[0] };
+      applyLive(d, lv);
+      render(d);
+      renderLive(lv);
     } catch (e) {
       $('err').style.display = 'block';
       $('err').textContent = '데이터를 불러오지 못했어요: ' + e.message + ' (F12 → Console 확인)';
@@ -449,13 +564,21 @@
   }
 
   // 연결 전 미리보기용 샘플 (Supabase에 넣는 값과 같음)
+  const SAMPLE_LIVE = [
+    { month: '2026-12-01', gmv: 131519499, gmv_1p: 58333350, gmv_3p: 73186149, revenue: 55992718, revenue_1p: 53030318, revenue_3p: 2962400,
+      prev_gmv_same: 79748836, prev_revenue_same: 34895407, last_sale_date: '2026-12-21', updated_at: '2026-12-21T13:00:00Z',
+      dlv_gmv: 57248350, dlv_revenue: 52043954, kitchen: 0, wallpaper: 3507273, material_score: 107541031, category_count: 8,
+      categories: '마루, 벽지, 에어컨, 욕실제품, 장판/데코타일, 주방기기/가전, 창호, 타일',
+      contracts: 11, contracts_simple: 0, contracts_listing: 3, contracts_portfolio: 0, contracts_partner: 7, contracts_unknown: 1, contract_amount: 527390000,
+      inflow_simple: 29, inflow_listing: 22, inflow_portfolio: 1, inflow_partner: 33 },
+    { month: '2026-11-01', gmv: 145465335, gmv_1p: 54782800, gmv_3p: 90682535, revenue: 53448364, revenue_1p: 49802547, revenue_3p: 3645817 }];
   const T = true, F = false;
   const SAMPLE = {
     rank: { area: '성남', area_rank: 5, prev_area_rank: 4, national_rank: 12, prev_ranks: '10월 6등 · 11월 4등', leader_name: '아키트디자인', leader_amount: 208950354, leader_grade: 9, leader_national_rank: 2,
       cat_count: 7, dlv_cat_count: 4, dlv_cats: '마루, 벽지, 장판/데코타일, 주방기기/가전',
       leader_cat_count: 11, leader_dlv_cat_count: 8, leader_dlv_cats: '도어, 마루, 목자재/철물, 벽지, 욕실제품, 장판/데코타일, 주방기기/가전, 타일',
       missing_cats: '제작가구|121859446\n목자재/철물|23143850\n에어컨|9939000\n도어|3267160', area_avg_direct: 14.8, area_avg_contracts: 2.2 },
-    info: { partner_id: '2373', name: '아이케이디 디자인', area: '성남시', month_label: '2026년 12월', as_of: '2026-12-19' },
+    info: { partner_id: '2373', name: '아이케이디 디자인', area: '성남시', month_label: '2026년 12월', as_of: '2026-12-21' },
     grades: [[1,0,5e6,'하위'],[2,5e6,2e7,'하위'],[3,2e7,4e7,'중하위'],[4,4e7,6e7,'중하위'],[5,6e7,8e7,'중상위'],[6,8e7,1e8,'중상위'],[7,1e8,1.5e8,'상위'],[8,1.5e8,2e8,'상위'],[9,2e8,2.5e8,'상위'],[10,2.5e8,3e8,'최상위'],[11,3e8,null,'최상위']]
       .map(([grade, min_amount, max_amount, tier]) => ({ grade, min_amount, max_amount, tier })),
     material: [
@@ -467,7 +590,7 @@
     consult: [{ sort_order: 1, type: '직접상담', count: 23, detail: '리스팅 22 · 포트폴리오 1' }, { sort_order: 2, type: '간편상담', count: 29 }, { sort_order: 3, type: '파트너사등록', count: 33 }],
     traffic: [
       { sort_order: 1, month: '11월', period: '11.01~11.30', impressions: 5177, clicks: 3499, case_visitors: 14305, review_visitors: 307 },
-      { sort_order: 2, month: '12월', period: '12.01~12.18', impressions: 3096, clicks: 2279, case_visitors: 4612, review_visitors: 196 }],
+      { sort_order: 2, month: '12월', period: '12.01~12.20', impressions: 3314, clicks: 2479, case_visitors: 4923, review_visitors: 208 }],
     mandatory: [
       ['성남 분당 봇들마을4단지', '이영우', '11.10 ~ 12.16', '종료·진행', T, F, T, T, T, T, T, T, null,
         "창호 | ⚠️ 미발주 · 계약 5,668,229원 — 거실 확장 샤시 1 · 현관 입구 샤시 1 · 발코니 터닝도어 2 · 양중·철거·사춤\n도배 | ✅ 발주 3,560,000원 · 계약 1,499,991원 — 실크벽지 21롤 (디아망 포티스 그레이 6 + 화이트톤 15)\n욕실 | ✅ 발주 5,612,960원 · 계약 1,856,069원 — 양변기 2 · 세면대 1 · 세면수전 2 · 샤워수전 2 · 상부장 2 · 악세사리세트 2 (환풍기 0EA 기재)\n바닥 | ✅ 발주 13,129,380원 · 계약 5,923,620원 — 강마루 블론테 헤이즈 오크 36평\n합계 | 계약 필수 14,947,909원 · 실제 발주 22,302,340원 · 미발주 항목 계약금액 5,668,229원"],
