@@ -103,7 +103,7 @@
   .live .split i{display:block;height:100%}
   .live .lg{font-size:12px;color:var(--sub);margin-top:6px}
   .live .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
-  .live .badge{display:inline-block;font-size:11px;font-weight:700;color:#0A7F3F;background:#E6F6EC;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+  .badge,.live .badge{display:inline-block;font-size:11px;font-weight:700;color:#0A7F3F;background:#E6F6EC;border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:2px}
   @media (max-width:900px){.live .row{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:520px){.live .row{grid-template-columns:1fr}}
   .legend .pace,.legend .pace div{display:block;width:100%}
@@ -280,7 +280,7 @@
           <div class="foot">건자재 실적 기준</div></div></div>
         <div class="rk cmp"><div class="label">${rk.leader_label ? `비교 업체 — ${rk.leader_name} (${rk.leader_label})` : `${rk.area} 상권 1등과 비교`}</div>
           <div class="vs">
-            <div class="h">구분</div><div class="h">${rk.leader_name} (${rk.leader_label || '1등'})</div><div class="h">${info.name}</div>
+            <div class="h">구분</div><div class="h">${rk.leader_name} (${rk.leader_label || '1등'})${rk.leader_live ? ' <span class="badge" style="margin-left:4px">자동</span>' : ''}</div><div class="h">${info.name}</div>
             <div>건자재 실적</div><div>${won(rk.leader_amount)}원</div><div>${won(m.final_amount)}원</div>
             <div>구간 (등급)</div><div>${rk.leader_grade}구간 · ${tierOf(rk.leader_grade)}</div><div>${m.grade}구간 · ${tierOf(m.grade)}</div>
             <div>전국 순위</div><div>${rk.leader_national_rank}위</div><div>${rk.national_rank}위</div>
@@ -482,6 +482,22 @@
     }
   }
 
+  // 비교 업체(1등 등)의 자동 갱신 값으로 비교 카드 숫자를 바꿈 (전국 순위는 시트 값 유지)
+  function applyLeader(d, myRows, L) {
+    const rk = d.rank;
+    if (!rk || !L || L.material_score == null) return;
+    const me = (myRows || []).slice().sort((a, b) => a.month < b.month ? 1 : -1)[0];
+    if (me && L.month !== me.month) return;   // 같은 달 값일 때만
+    const g = d.grades.filter(x => L.material_score >= x.min_amount && (x.max_amount == null || L.material_score < x.max_amount)).pop();
+    Object.assign(rk, { leader_amount: L.material_score, leader_grade: g ? g.grade : rk.leader_grade,
+      leader_cat_count: L.category_count, leader_dlv_cat_count: L.dlv_cat_count, leader_dlv_cats: L.dlv_categories, leader_live: true });
+    if (me && me.category_count != null) {
+      Object.assign(rk, { cat_count: me.category_count, dlv_cat_count: me.dlv_cat_count, dlv_cats: me.dlv_categories });
+      const mine = (me.categories || '').split(',').map(x => x.trim());
+      rk.missing_cats = (L.cat_amounts || '').split('\n').filter(l => l && !mine.includes(l.split('|')[0])).join('\n');
+    }
+  }
+
   // 건자재 거래액·매출 (Daily_건자재 → Apps Script → partner_live, 1시간마다 갱신)
   function renderLive(rows) {
     const el = $('live');
@@ -554,6 +570,11 @@
       const d = { info: info.data[0], grades: grades.data, material: material.data, contract: contract.data,
                   consult: consult.data, traffic: traffic.data, mandatory: mandatory.data, rank: rank.data[0] };
       applyLive(d, lv);
+      const rk = d.rank;
+      if (rk && rk.leader_id) {
+        const ll = await db.from('partner_live').select('*').eq('partner_id', String(rk.leader_id)).order('month', { ascending: false }).limit(1);
+        if (ll.error) console.warn('leader live:', ll.error.message); else applyLeader(d, lv, ll.data[0]);
+      }
       render(d);
       renderLive(lv);
     } catch (e) {
