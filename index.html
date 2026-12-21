@@ -119,6 +119,28 @@
   .search li.on,.search li:hover{background:#E8F0FD}
   .search li.cur{font-weight:700}
   .search .none{padding:9px 10px;color:var(--sub);font-size:13px}
+  .tabs{display:flex;gap:6px;margin:-6px 0 18px;border-bottom:1px solid var(--line)}
+  .tabs button{border:0;background:none;padding:10px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--sub);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs button.on{color:#1F2328;border-bottom-color:var(--blue)}
+  #reMap{height:560px;border-radius:12px;border:1px solid var(--line);margin-top:12px;background:#EEF2F6}
+  .refilters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+  .refilters select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;background:#fff}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--sub)}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:#1F2328;color:#fff}
+  .relegend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--sub)}
+  .relegend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .repop{font-size:12px;line-height:1.6;min-width:230px}
+  .repop b{font-size:13px}
+  .repop table{border-collapse:collapse;margin-top:6px;width:100%}
+  .repop td,.repop th{padding:2px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:400}
+  .repop th{color:#6B7280;font-size:11px}
+  .repop td:first-child,.repop th:first-child{text-align:left}
+  .repop .hl{background:#FFF7D6}
+  .repop .pbox{margin-top:8px;padding:6px 8px;background:#F3F7FE;border-radius:8px}
+  #reTable tr.click{cursor:pointer}
+  #reTable tr.click:hover td{background:#F3F7FE}
   #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
   @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
   @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
@@ -140,6 +162,9 @@
     <div class="meta" id="asof"></div>
   </header>
 
+  <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="re">부동산 지표</button></nav>
+
+  <div id="tab-perf">
   <section class="rankbar" id="rank"></section>
 
   <section class="card live" id="live" style="margin-top:16px;display:none"></section>
@@ -197,6 +222,36 @@
     <div class="tablewrap"><table id="mand"></table></div>
     <div class="note">✅ 발주 확인 · ⚠️ 의무 항목 미발주 · 예정 = 착공 전(발주 예정) · – 의무 항목 아님</div>
   </section>
+  </div><!-- /tab-perf -->
+
+  <div id="tab-re" hidden>
+    <section class="card">
+      <h2>부동산 지표 · 경기도 아파트 매매 × 상담·계약 단지</h2>
+      <div class="desc" id="reDesc">불러오는 중…</div>
+      <div class="grid g4" id="reKpis"></div>
+      <div class="refilters">
+        <div class="seg" id="reMode"><button data-m="all" class="on">전체 매매 단지</button><button data-m="consult">상담 매칭 단지</button><button data-m="contract">계약 단지</button></div>
+        <select id="reCity"></select>
+        <select id="reArea">
+          <option value="">전용면적 전체</option><option value="0-17">전용 59㎡ 미만</option><option value="18-25">전용 59~84㎡</option>
+          <option value="26-34">전용 85~114㎡</option><option value="35-999">전용 115㎡ 이상</option>
+        </select>
+      </div>
+      <div id="reMap"></div>
+      <div class="relegend" id="reLegend"></div>
+      <div class="note" id="reNote"></div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>상담·계약 단지 목록</h2>
+      <div class="desc">매매가 있었던 단지 중 이 업체가 상담을 받았거나 계약한 단지 · 행을 누르면 지도에서 보여줘요</div>
+      <div class="tablewrap"><table id="reTable"></table></div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>시·구별 매매 현황</h2>
+      <div class="desc" id="reCityDesc"></div>
+      <div class="tablewrap"><table id="reCityTable"></table></div>
+    </section>
+  </div><!-- /tab-re -->
 </div>
 
 <script>
@@ -253,7 +308,7 @@
     const info = d.info;
     $('title').innerHTML = `${info.name}<span class="tag">${info.month_label}</span>`;
     $('meta').textContent = `업체번호 ${info.partner_id} · ${info.area} 상권`;
-    window.__asof = info.as_of;
+    window.__asof = info.as_of; window.__info = info;
     $('asof').innerHTML = `데이터 기준일 ${info.as_of}<br><span style="font-size:12px">전월 대비: <span class="up">▲ 상승</span> · <span class="down">▼ 하락</span> (이번 달은 기준일까지 누적)</span>`;
 
     const mats = d.material.sort((a, b) => a.sort_order - b.sort_order);
@@ -616,11 +671,182 @@
     });
   }
 
+  // ───────── 부동산 지표 탭 ─────────
+  const RE = { loaded: false, mode: 'all', city: '', area: '', complexes: [], byId: {}, partner: [], summary: null, map: null, layer: null, markers: {} };
+  const reEok = man => man >= 10000 ? (man / 10000).toFixed(man >= 100000 ? 1 : 2).replace(/\.?0+$/, '') + '억' : Math.round(man).toLocaleString('ko-KR') + '만';
+  const wonEok = w => w ? reEok(w / 10000) : '-';
+  const PRICE_STEPS = [[30000, '#CFE1FB'], [50000, '#93BDF4'], [70000, '#5B9BF0'], [100000, '#1A73E8'], [150000, '#0B4FA8'], [Infinity, '#3B1E8F']];
+  const PRICE_LABELS = ['3억 미만', '3~5억', '5~7억', '7~10억', '10~15억', '15억 이상'];
+  const priceColor = v => PRICE_STEPS.find(x => v < x[0])[1];
+  const TYPE_COLOR = { direct: '#1A73E8', simple: '#7FB3F5', partner: '#8E8E93', other: '#F5A623' };
+  const TYPE_NAME = { direct: '직접상담', simple: '간편상담', partner: '파트너사등록', other: '기타' };
+
+  function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+  function loadCss(href) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); }
+
+  async function fetchAll(db, table, cols, filter) {
+    let out = [], from = 0;
+    while (true) {
+      let q = db.from(table).select(cols).range(from, from + 999);
+      if (filter) q = filter(q);
+      const r = await q;
+      if (r.error) throw new Error(table + ': ' + r.error.message);
+      out = out.concat(r.data);
+      if (r.data.length < 1000) return out;
+      from += 1000;
+    }
+  }
+
+  async function loadRE() {
+    if (RE.loaded) return;
+    RE.loaded = true;
+    const db = window.__db;
+    if (!db) { $('reDesc').textContent = 'Supabase에 연결되면 표시돼요.'; return; }
+    try {
+      loadCss('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css');
+      const [, cx, pr, sm] = await Promise.all([
+        loadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'),
+        fetchAll(db, 're_complex', 'id,sgg,city,dong,name,jibun,road,built,trades,avg_price,min_price,max_price,areas,last_date,lat,lng'),
+        fetchAll(db, 're_partner', '*', q => q.eq('partner_id', PARTNER)),
+        db.from('re_partner_summary').select('*').eq('partner_id', PARTNER)]);
+      RE.complexes = cx; cx.forEach(c => RE.byId[c.id] = c);
+      RE.partner = pr.filter(p => RE.byId[p.complex_id]);
+      RE.summary = (sm.data || [])[0] || null;
+      if (!cx.length) { $('reDesc').textContent = '아직 부동산 데이터가 없어요. Apps Script의 pushRealestate를 먼저 실행해 주세요.'; return; }
+      const cities = [...new Set(cx.map(c => c.city))].sort((a, b) => a.localeCompare(b, 'ko'));
+      $('reCity').innerHTML = '<option value="">경기도 전체</option>' + cities.map(c => `<option>${c}</option>`).join('');
+      // 업체 매칭 단지가 가장 많은 시·구를 처음에 고름
+      const cnt = {}; RE.partner.forEach(p => { const c = RE.byId[p.complex_id].city; cnt[c] = (cnt[c] || 0) + 1; });
+      RE.city = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
+      $('reCity').value = RE.city;
+      $('reMode').querySelectorAll('button').forEach(b => b.onclick = () => { RE.mode = b.dataset.m; $('reMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawRE(true); });
+      $('reCity').onchange = e => { RE.city = e.target.value; drawRE(true); };
+      $('reArea').onchange = e => { RE.area = e.target.value; drawRE(false); };
+      RE.map = L.map('reMap', { preferCanvas: true, zoomControl: true }).setView([37.4, 127.1], 9);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(RE.map);
+      drawRE(true);
+    } catch (e) {
+      $('reDesc').textContent = '부동산 데이터를 불러오지 못했어요: ' + e.message;
+      console.error(e);
+    }
+  }
+
+  // 공급면적(평) 필터에 맞는 거래만 모아 [건수, 평균, 최저, 최고]
+  function areaStat(c) {
+    if (!RE.area) return [c.trades, c.avg_price, c.min_price, c.max_price];
+    const [lo, hi] = RE.area.split('-').map(Number);
+    let n = 0, sum = 0, mn = Infinity, mx = 0;
+    Object.entries(c.areas || {}).forEach(([k, a]) => { const p = +k; if (p >= lo && p <= hi) { n += a[0]; sum += a[0] * a[1]; mn = Math.min(mn, a[2]); mx = Math.max(mx, a[3]); } });
+    return [n, n ? Math.round(sum / n) : 0, n ? mn : 0, mx];
+  }
+  const pTotal = p => p.consult_direct + p.consult_simple + p.consult_partner + p.consult_other;
+  const pMain = p => ['direct', 'simple', 'partner', 'other'].sort((a, b) => p['consult_' + b] - p['consult_' + a])[0];
+
+  function popupHtml(c, p) {
+    const lo = RE.area ? +RE.area.split('-')[0] : -1, hi = RE.area ? +RE.area.split('-')[1] : -1;
+    const rows = Object.entries(c.areas || {}).sort((a, b) => +a[0] - +b[0]).map(([k, a]) =>
+      `<tr class="${+k >= lo && +k <= hi ? 'hl' : ''}"><td>전용 ${k}평</td><td>${a[0]}건</td><td>${reEok(a[1])}</td><td>${reEok(a[2])}~${reEok(a[3])}</td><td>${a[4].slice(2, 4)}.${a[4].slice(4, 6)}.${a[4].slice(6, 8)}</td></tr>`).join('');
+    const pb = p ? `<div class="pbox"><b>${(window.__info || {}).name || '업체'}</b><br>
+        상담 ${pTotal(p)}건 · 직접 ${p.consult_direct} · 간편 ${p.consult_simple} · 파트너사 ${p.consult_partner}${p.consult_other ? ' · 기타 ' + p.consult_other : ''}
+        ${p.contracts ? `<br>계약 <b style="color:#E5293C">${p.contracts}건</b> · 평균 ${wonEok(p.contract_avg)}${p.contract_pyeong ? ' · ' + p.contract_pyeong : ''}${p.contract_routes ? '<br><span style="color:#6B7280">인입 ' + p.contract_routes + '</span>' : ''}` : ''}</div>` : '';
+    return `<div class="repop"><b>${c.name}</b><br><span style="color:#6B7280">${c.sgg} ${c.jibun}${c.built ? ' · ' + c.built + '년 준공' : ''}</span>
+      <br>매매 <b>${c.trades}건</b> · 평균 ${reEok(c.avg_price)} (${reEok(c.min_price)}~${reEok(c.max_price)})
+      <table><tr><th>전용면적</th><th>건수</th><th>평균</th><th>범위</th><th>최근</th></tr>${rows}</table>${pb}</div>`;
+  }
+
+  function drawRE(refit) {
+    const pmap = {}; RE.partner.forEach(p => pmap[p.complex_id] = p);
+    const inCity = c => !RE.city || c.city === RE.city;
+    const cs = RE.complexes.filter(inCity);
+    const pcs = RE.partner.filter(p => inCity(RE.byId[p.complex_id]));
+    // KPI
+    let tn = 0, ts = 0, nc = 0; cs.forEach(c => { const a = areaStat(c); if (a[0]) { tn += a[0]; ts += a[0] * a[1]; nc++; } });
+    const cMatched = pcs.reduce((s, p) => s + pTotal(p), 0), cDirect = pcs.reduce((s, p) => s + p.consult_direct, 0);
+    const kcs = pcs.filter(p => p.contracts), kn = kcs.reduce((s, p) => s + p.contracts, 0);
+    const amts = kcs.filter(p => p.contract_avg).map(p => [p.contract_avg, p.contracts]);
+    const kavg = amts.length ? amts.reduce((s, x) => s + x[0] * x[1], 0) / amts.reduce((s, x) => s + x[1], 0) : 0;
+    const pyc = {}; kcs.forEach(p => (p.contract_pyeong || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => pyc[x] = (pyc[x] || 0) + 1));
+    const pyTop = Object.entries(pyc).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sm = RE.summary, scope = RE.city || '경기도 전체';
+    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 7월~ · 계약 2026년 계약신고(계약실패 제외) · 6시간마다 갱신`;
+    $('reKpis').innerHTML = `
+      <div class="kpi" style="padding:12px 4px"><div class="label">${scope} 매매${RE.area ? ' · ' + $('reArea').selectedOptions[0].text : ''}</div>
+        <div class="val">${tn.toLocaleString('ko-KR')}<small>건</small></div><div class="foot">단지 ${nc.toLocaleString('ko-KR')}개 · 평균 ${tn ? reEok(ts / tn) : '-'}</div></div>
+      <div class="kpi" style="padding:12px 4px"><div class="label">상담 매칭 단지</div>
+        <div class="val">${pcs.length}<small>개</small></div><div class="foot">매칭 상담 ${cMatched}건 (직접 ${cDirect}건)${!RE.city && sm ? ` · 경기도 상담 ${sm.consults_gyeonggi}건 중 ${sm.consults_gyeonggi ? Math.round(sm.consults_matched / sm.consults_gyeonggi * 100) : 0}%` : ''}</div></div>
+      <div class="kpi" style="padding:12px 4px"><div class="label">계약 단지</div>
+        <div class="val">${kcs.length}<small>개 · ${kn}건</small></div><div class="foot">평균 계약단가 ${kavg ? wonEok(kavg) : '-'}${!RE.city && sm ? ` · 전체 계약 ${sm.contracts_total}건 중 ${sm.contracts_matched}건 매칭` : ''}</div></div>
+      <div class="kpi" style="padding:12px 4px"><div class="label">계약 평형</div>
+        <div class="val" style="font-size:20px">${pyTop.length ? pyTop[0][0] : '-'}</div><div class="foot">${pyTop.map(x => `${x[0]} ${x[1]}건`).join(' · ') || '평형 정보 없음'}</div></div>`;
+    // 지도
+    if (RE.layer) RE.layer.remove();
+    RE.layer = L.layerGroup().addTo(RE.map); RE.markers = {};
+    let noGeo = 0; const pts = [];
+    const bg = RE.mode !== 'all';
+    cs.forEach(c => {
+      const a = areaStat(c); if (!a[0] && !pmap[c.id]) return;
+      if (c.lat == null) { noGeo++; return; }
+      const p = pmap[c.id];
+      if (bg && !(p && (RE.mode === 'consult' ? pTotal(p) : p.contracts))) {
+        if (a[0]) L.circleMarker([c.lat, c.lng], { radius: 2.5, color: '#B8C0CC', weight: 0, fillOpacity: .45, fillColor: '#B8C0CC' }).bindPopup(() => popupHtml(c, p)).addTo(RE.layer);
+        return;
+      }
+      let style;
+      if (RE.mode === 'all') style = { radius: Math.min(3 + Math.sqrt(a[0]) * 0.9, 14), fillColor: priceColor(a[1] || c.avg_price), color: p ? '#1F2328' : '#fff', weight: p ? 1.5 : .6, fillOpacity: .85 };
+      else if (RE.mode === 'consult') style = { radius: Math.min(5 + Math.sqrt(pTotal(p)) * 2.2, 18), fillColor: TYPE_COLOR[pMain(p)], color: p.contracts ? '#E5293C' : '#fff', weight: p.contracts ? 2.5 : 1, fillOpacity: .9 };
+      else style = { radius: Math.min(7 + p.contracts * 2.5, 20), fillColor: '#E5293C', color: '#fff', weight: 1.5, fillOpacity: .9 };
+      const m = L.circleMarker([c.lat, c.lng], style).bindPopup(() => popupHtml(c, p), { maxWidth: 340 }).addTo(RE.layer);
+      RE.markers[c.id] = m; pts.push([c.lat, c.lng]);
+    });
+    if (refit) {
+      const fitPts = RE.mode === 'all' && pcs.length && !RE.city ? pcs.map(p => RE.byId[p.complex_id]).filter(c => c.lat != null).map(c => [c.lat, c.lng]) : pts;
+      if (fitPts.length) RE.map.fitBounds(fitPts, { padding: [30, 30], maxZoom: 15 });
+    }
+    $('reLegend').innerHTML = RE.mode === 'all'
+      ? PRICE_STEPS.map((x, i) => `<span><i style="background:${x[1]}"></i>${PRICE_LABELS[i]}</span>`).join('') + '<span>· 원 크기 = 거래 건수 · 검은 테두리 = 이 업체 상담 단지</span>'
+      : RE.mode === 'consult'
+        ? Object.keys(TYPE_COLOR).map(k => `<span><i style="background:${TYPE_COLOR[k]}"></i>${TYPE_NAME[k]} 위주</span>`).join('') + '<span><i style="background:#fff;border:2px solid #E5293C;width:8px;height:8px"></i>계약까지 된 단지</span><span>· 원 크기 = 상담 건수 · 회색 점 = 다른 매매 단지</span>'
+        : '<span><i style="background:#E5293C"></i>계약 단지 (원 크기 = 계약 건수)</span><span>· 회색 점 = 다른 매매 단지</span>';
+    $('reNote').textContent = noGeo ? `좌표를 아직 찾는 중인 단지 ${noGeo.toLocaleString('ko-KR')}개는 지도에 안 보여요 (표와 숫자에는 포함). 6시간마다 이어서 찾아요.` : '';
+    // 업체 단지 표
+    const sorted = pcs.slice().sort((a, b) => b.contracts - a.contracts || pTotal(b) - pTotal(a));
+    $('reTable').innerHTML = `<tr><th class="l">단지</th><th class="l">위치</th><th>준공</th><th>매매</th><th>평균 매매가</th><th>직접</th><th>간편</th><th>파트너사</th><th>기타</th><th>계약</th><th>평균 계약단가</th><th class="l">계약 평형</th></tr>` +
+      (sorted.length ? sorted.map(p => { const c = RE.byId[p.complex_id], a = areaStat(c);
+        return `<tr class="click" data-id="${encodeURIComponent(c.id)}"><td class="l"><b>${c.name}</b></td><td class="l small">${c.city.replace('경기도 ', '')} ${c.dong}</td><td>${c.built || '-'}</td><td>${a[0]}건</td><td>${a[0] ? reEok(a[1]) : '-'}</td>
+          <td>${p.consult_direct || ''}</td><td>${p.consult_simple || ''}</td><td>${p.consult_partner || ''}</td><td>${p.consult_other || ''}</td>
+          <td>${p.contracts ? `<b style="color:#E5293C">${p.contracts}</b>` : ''}</td><td>${p.contract_avg ? wonEok(p.contract_avg) : ''}</td><td class="l small">${p.contract_pyeong || ''}</td></tr>`; }).join('')
+        : `<tr><td colspan="12" class="small">${scope}에 매칭된 단지가 없어요</td></tr>`);
+    $('reTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => {
+      const c = RE.byId[decodeURIComponent(tr.dataset.id)]; if (!c || c.lat == null) return;
+      RE.map.flyTo([c.lat, c.lng], 16); const m = RE.markers[c.id]; if (m) setTimeout(() => m.openPopup(), 600);
+      $('reMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    // 시·구별 표 (경기도 전체 기준)
+    const agg = {};
+    RE.complexes.forEach(c => { const a = areaStat(c); const g = agg[c.city] || (agg[c.city] = { n: 0, s: 0, cx: 0, pc: 0, pk: 0, cons: 0 }); if (a[0]) { g.n += a[0]; g.s += a[0] * a[1]; g.cx++; } });
+    RE.partner.forEach(p => { const g = agg[RE.byId[p.complex_id].city]; g.pc++; g.cons += pTotal(p); g.pk += p.contracts; });
+    const list = Object.entries(agg).sort((a, b) => b[1].cons - a[1].cons || b[1].n - a[1].n);
+    $('reCityDesc').textContent = `경기도 ${list.length}개 시·구 · 이 업체 상담이 많은 순${RE.area ? ' · ' + $('reArea').selectedOptions[0].text + ' 기준' : ''}`;
+    $('reCityTable').innerHTML = `<tr><th class="l">시·구</th><th>매매 건수</th><th>매매 단지</th><th>평균 매매가</th><th>상담 매칭 단지</th><th>매칭 상담</th><th>계약</th></tr>` +
+      list.map(([k, g]) => `<tr class="click" data-city="${k}"><td class="l">${k.replace('경기도 ', '')}</td><td>${g.n.toLocaleString('ko-KR')}</td><td>${g.cx}</td><td>${g.n ? reEok(g.s / g.n) : '-'}</td><td>${g.pc || ''}</td><td>${g.cons || ''}</td><td>${g.pk ? `<b style="color:#E5293C">${g.pk}</b>` : ''}</td></tr>`).join('');
+    $('reCityTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { RE.city = tr.dataset.city; $('reCity').value = RE.city; drawRE(true); $('reMap').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  }
+
+  // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
+  function showTab(t) {
+    $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're';
+    if (t === 're') { loadRE().then(() => RE.map && setTimeout(() => RE.map.invalidateSize(), 50)); }
+    history.replaceState(null, '', location.search + (t === 're' ? '#re' : ''));
+  }
+
   async function load() {
     if (SUPABASE_URL.startsWith('YOUR')) { setupSearch([SAMPLE.info, { partner_id: '14622', name: '디자인하임', area: '성남시' }]); applyLive(SAMPLE, SAMPLE_LIVE); render(SAMPLE); renderLive(SAMPLE_LIVE); return; }   // 연결 전에는 샘플로 미리보기
     try {
       const { createClient } = supabase;
       const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+      window.__db = db;
       db.from('partner_info').select('partner_id,name,area').then(r => { if (!r.error) setupSearch(r.data); });
       const by = t => db.from(t).select('*').eq('partner_id', PARTNER);
       const [info, grades, material, contract, consult, traffic, mandatory, rank] = await Promise.all([
@@ -707,6 +933,8 @@
         req_bath: r[8], ord_bath: r[9], req_floor: r[10], ord_floor: r[11], note: r[12] || null, required_items: r[13] || null }))
   };
 
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  if (location.hash === '#re') showTab('re');
   load();
 </script>
 </body>
