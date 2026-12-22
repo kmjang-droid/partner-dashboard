@@ -33,6 +33,12 @@
   .chip.warn{background:var(--warn-l);color:var(--warn)}
   @media (max-width:900px){.rankbar{grid-template-columns:1fr}.rkcol{grid-template-columns:1fr 1fr;grid-template-rows:auto}}
   .grid{display:grid;gap:16px}
+  .ana-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:14px}
+  .ana-kpis .k{background:var(--gray-l);border-radius:12px;padding:12px 14px}.ana-kpis .k b{display:block;font-size:22px;margin-top:4px}.ana-kpis .k span{font-size:12px;color:var(--sub)}
+  .ana-insight{margin-top:14px;font-size:13px;line-height:1.7}.ana-insight li{margin-left:18px}
+  .hbar{display:grid;grid-template-columns:150px 1fr 40px;align-items:center;gap:8px;font-size:13px;margin:6px 0}.hbar .t{height:10px;background:var(--gray-l);border-radius:99px;overflow:hidden}.hbar .t i{display:block;height:100%;border-radius:99px}
+  .leg{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--sub);margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  @media (max-width:900px){.ana-kpis{grid-template-columns:repeat(2,1fr)}}
   .g4{grid-template-columns:repeat(4,1fr)}
   .g2{grid-template-columns:1.25fr 1fr}
   .g2e{grid-template-columns:1fr 1fr}
@@ -162,7 +168,7 @@
     <div class="meta" id="asof"></div>
   </header>
 
-  <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="re">부동산 지표</button></nav>
+  <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="re">부동산 지표</button></nav>
 
   <div id="tab-perf">
   <section class="rankbar" id="rank"></section>
@@ -174,7 +180,7 @@
   <section class="grid g2" style="margin-top:16px">
     <div class="card">
       <h2>건자재 목표 진도율</h2>
-      <div class="desc">목표 1억 원 이상(7구간) 대비 이번 달 현재 실적</div>
+      <div class="desc" id="matGoalDesc">목표 대비 이번 달 현재 실적</div>
       <div class="donut-row">
         <div id="matDonut"></div>
         <div class="legend" id="matLegend"></div>
@@ -223,6 +229,22 @@
     <div class="note">✅ 발주 확인 · ⚠️ 의무 항목 미발주 · 예정 = 착공 전(발주 예정) · – 의무 항목 아님</div>
   </section>
   </div><!-- /tab-perf -->
+
+  <div id="tab-ana" hidden>
+    <section class="card"><h2>성과분석 · 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
+    <section class="grid g2e" style="margin-top:16px">
+      <div class="card"><h2>월별 상담 배분 · 계약</h2><div class="desc">상담 신청월 기준 유형별 배분 · 파란 점 = 계약 건수(계약 월 기준)</div><div id="anaConsult"></div></div>
+      <div class="card"><h2>월별 상담 결과</h2><div class="desc">상담 신청월 기준 현재 상담상태 · 자동종료 = 업체가 매칭수락 안 함</div><div id="anaOutcome"></div></div>
+    </section>
+    <section class="grid g2e" style="margin-top:16px">
+      <div class="card"><h2>상담 유형별 결과 · 전환율</h2><div class="desc">유형별로 어디서 상담이 끝나는지</div><div class="tablewrap"><table id="anaTypeTbl"></table></div><h2 style="margin-top:20px">계약 유형</h2><div id="anaCtype"></div></div>
+      <div class="card"><h2>거절 · 종료 사유</h2><div class="desc">상담거절 사유 / 미대면·대면후 종료 사유</div><div id="anaReason"></div></div>
+    </section>
+    <section class="grid g2e" style="margin-top:16px">
+      <div class="card"><h2>월별 건자재 거래액</h2><div class="desc" id="anaGmvDesc"></div><div id="anaGmv"></div></div>
+      <div class="card"><h2>월별 계약 실적</h2><div class="desc" id="anaCtDesc"></div><div id="anaCt"></div><h2 style="margin-top:20px">월별 조회수</h2><div class="desc">노출 · 클릭 · 시공사례 방문자 (사장님센터 광고성과 월간)</div><div id="anaTraffic"></div></div>
+    </section>
+  </div><!-- /tab-ana -->
 
   <div id="tab-re" hidden>
     <section class="card">
@@ -315,6 +337,7 @@
     const m = mats[mats.length - 1];
     const cons = d.contract.sort((a, b) => a.sort_order - b.sort_order);
     const ct = cons[cons.length - 1];
+    window.__lastContract = ct;
     const consult = d.consult.sort((a, b) => a.sort_order - b.sort_order);
     const cTotal = consult.reduce((s, x) => s + x.count, 0);
     const tr = d.traffic.sort((a, b) => a.sort_order - b.sort_order);
@@ -324,6 +347,7 @@
     const TIER_COLOR = { '최상위': '#0B3D91', '상위': '#1A73E8', '중상위': '#5B9BF0', '중하위': '#A9C8F7', '하위': '#DCE7FA' };
     const goalGrade = grades.find(g => g.min_amount >= m.target_amount)?.grade ?? 7;
     const next = grades.find(g => g.grade === m.grade + 1);
+    $('matGoalDesc').textContent = `목표 ${man(m.target_amount)}원 이상(${goalGrade}구간) 대비 이번 달 현재 실적`;
 
     const direct = consult.find(x => x.type === '직접상담');
     // 상권·전국 순위 + 상권 1등 비교
@@ -587,7 +611,8 @@
       <div class="desc">${mon(c.month)} 1일 ~ ${md(c.last_sale_date)} 매출일 기준 · 2026 O2O Sales Dashboard [Daily_건자재] · 마지막 갱신 ${upd} · 취소·환불(음수) 포함</div>
       <div class="row">
         <div class="blk kpi"><div class="label">${mon(c.month)} 건자재 거래액 (GMV)</div>
-          <div class="val">${man(c.gmv)}<small>원</small></div><div class="foot">${won(c.gmv)}원</div>${split(c.gmv_1p, c.gmv_3p)}</div>
+          <div class="val">${man(c.gmv)}<small>원</small></div><div class="foot">${won(c.gmv)}원</div>${split(c.gmv_1p, c.gmv_3p)}${(() => { const gt = (window.__info || {}).gmv_target; if (!gt) return ''; const r = pct(c.gmv, gt);
+            return `<div class="lg" style="margin-top:10px">거래액 목표 ${man(gt)}원 대비 <b style="color:var(--blue)">${r.toFixed(1)}%</b> · 남은 금액 ${won(Math.max(gt - c.gmv, 0))}원</div><div class="bar"><i style="width:${Math.min(r, 100)}%"></i></div>`; })()}</div>
         <div class="blk kpi"><div class="label">${mon(c.month)} 건자재 매출</div>
           <div class="val">${man(c.revenue)}<small>원</small></div><div class="foot">${won(c.revenue)}원 · 거래액 대비 ${c.gmv ? (c.revenue / c.gmv * 100).toFixed(1) : 0}%</div>${split(c.revenue_1p, c.revenue_3p)}</div>
         <div class="blk kpi"><div class="label">${same} 대비</div>
@@ -835,12 +860,124 @@
     $('reCityTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { RE.city = tr.dataset.city; $('reCity').value = RE.city; drawRE(true); $('reMap').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   }
 
+  // ── 성과분석 탭 (partner_monthly · partner_breakdown 이 있는 업체만 탭이 보임) ──
+  async function loadAna(db) {
+    try {
+      const [mo, bd] = await Promise.all([
+        db.from('partner_monthly').select('*').eq('partner_id', PARTNER).order('sort_order'),
+        db.from('partner_breakdown').select('*').eq('partner_id', PARTNER).order('sort_order')]);
+      if (mo.error || !mo.data.length) return;
+      $('tabAna').hidden = false;
+      renderAna(mo.data, bd.error ? [] : bd.data);
+      if (window.__wantAna) showTab('ana');
+    } catch (e) { console.warn('성과분석:', e.message); }
+  }
+
+  const ANA_C = { simple: '#7FB3F5', direct: BLUE, partner: '#8E8E93', contract: '#0B3D91', met: '#1A73E8', nomeet: '#F5A623', reject: '#E5484D', auto: '#B4B9C2', progress: '#C9DCFA' };
+  function stackBars(rows, keys, opts = {}) {   // rows: [{label, v:{key:n}}], keys: [[key, name, color]]
+    const W = 460, H = opts.h || 200, L = opts.fmt ? 44 : 28, B = 24, top = 14;
+    const tot = r => keys.reduce((s, k) => s + Math.max(0, r.v[k[0]] || 0), 0);
+    let max = Math.max(1, opts.target || 0, ...rows.map(tot), ...(opts.dots || []).map(x => x * (opts.dotScale || 1))) * 1.15;
+    const nt = !opts.fmt && max <= 8 ? Math.ceil(max) : 4; if (!opts.fmt && max <= 8) max = nt;
+    const bw = (W - L) / rows.length;
+    const y = v => H - B - v / max * (H - B - top);
+    let g = '';
+    for (let i = 0; i <= nt; i++) { const v = max / nt * i; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#EEF0F3"/><text x="${L - 4}" y="${y(v) + 4}" font-size="10" fill="#8B95A1" text-anchor="end">${opts.fmt ? opts.fmt(v) : Math.round(v)}</text>`; }
+    rows.forEach((r, i) => {
+      const x = L + i * bw + bw * 0.2, w = bw * 0.6; let acc = 0;
+      keys.forEach(([k, , c]) => { const v = Math.max(0, r.v[k] || 0); if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${c}"><title>${r.label} ${keys.find(z => z[0] === k)[1]} ${opts.fmt ? opts.fmt(v) : v}</title></rect>`; acc += v; });
+      g += `<text x="${x + w / 2}" y="${y(acc) - 4}" font-size="11" text-anchor="middle" fill="#1F2328" font-weight="600">${opts.fmt ? opts.fmt(acc) : acc}</text>`;
+      g += `<text x="${x + w / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="#6B7280">${r.label}</text>`;
+      if (opts.dots) { const dv = opts.dots[i]; if (dv != null) { const cy = y(dv * (opts.dotScale || 1)); g += `<circle cx="${x + w + 8}" cy="${cy}" r="9" fill="${ANA_C.contract}"/><text x="${x + w + 8}" y="${cy + 4}" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">${dv}</text>`; } }
+    });
+    if (opts.target) { const ty = y(opts.target); g += `<line x1="${L}" x2="${W}" y1="${ty}" y2="${ty}" stroke="${BLUE}" stroke-dasharray="4 4"/><text x="${W}" y="${ty - 4}" font-size="10" fill="${BLUE}" text-anchor="end">${opts.targetLabel || ''}</text>`; }
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="leg">${keys.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}${opts.dots ? `<span><i style="background:${ANA_C.contract};border-radius:50%"></i>${opts.dotName || '계약'}</span>` : ''}</div>`;
+  }
+  function lines(rows, series, opts = {}) {   // series: [[key, name, color]]
+    const W = 460, H = opts.h || 170, L = 34, B = 24, top = 14;
+    const max = Math.max(1, ...rows.flatMap(r => series.map(s => r[s[0]] || 0))) * 1.15;
+    const step = (W - L - 20) / Math.max(1, rows.length - 1);
+    const x = i => L + 10 + i * step, y = v => H - B - v / max * (H - B - top);
+    let g = '';
+    for (let i = 0; i <= 4; i++) { const v = max / 4 * i; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#EEF0F3"/><text x="${L - 4}" y="${y(v) + 4}" font-size="10" fill="#8B95A1" text-anchor="end">${Math.round(v).toLocaleString('ko-KR')}</text>`; }
+    series.forEach(([k, , c]) => {
+      g += `<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${rows.map((r, i) => `${x(i)},${y(r[k] || 0)}`).join(' ')}"/>`;
+      rows.forEach((r, i) => { g += `<circle cx="${x(i)}" cy="${y(r[k] || 0)}" r="3.5" fill="${c}"/><text x="${x(i)}" y="${y(r[k] || 0) - 7}" font-size="10" text-anchor="middle" fill="${c}">${(r[k] || 0).toLocaleString('ko-KR')}</text>`; });
+    });
+    rows.forEach((r, i) => { g += `<text x="${x(i)}" y="${H - 6}" font-size="11" text-anchor="middle" fill="#6B7280">${r.month}</text>`; });
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="leg">${series.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+  }
+
+  function renderAna(mo, bd) {
+    const sum = k => mo.reduce((s, r) => s + (r[k] || 0), 0);
+    const info = window.__info || {}, name = info.name || '';
+    const cons = sum('consult_total'), ct = sum('contracts'), rej = sum('st_reject'), auto = sum('st_auto'), nomeet = sum('st_nomeet');
+    const amt = sum('contract_amount'), gmv = sum('gmv');
+    const ctTarget = ((window.__lastContract || {}).target) || null;
+    $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약·조회수 = 사장님센터 대시보드 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
+    const k = (l, v, s) => `<div class="k"><span>${l}</span><b>${v}</b><span>${s || ''}</span></div>`;
+    $('anaKpi').innerHTML =
+      k('상담 배분', `${cons}건`, `월평균 ${(cons / mo.length).toFixed(1)}건`) +
+      k('계약', `${ct}건`, `월평균 ${(ct / mo.length).toFixed(1)}건 · ${eok(amt)}`) +
+      k('상담 → 계약 전환', `${pct(ct, cons).toFixed(1)}%`, `계약 ${ct} / 상담 ${cons}`) +
+      k('상담거절 · 자동종료', `${rej + auto}건`, `전체의 ${pct(rej + auto, cons).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) +
+      k('건자재 거래액', man(gmv) + '원', `월평균 ${man(gmv / mo.length)}원`);
+
+    // 유형별 결과 표
+    const types = bd.filter(x => x.kind === '유형결과');
+    const parse = t => Object.fromEntries((t.extra || '').split('|').filter(Boolean).map(s => { const m = s.trim().match(/^(.*\S)\s+(-?\d+)$/); return m ? [m[1], +m[2]] : [s, 0]; }));
+    const cols = ['계약신고', '대면', '미대면종료', '상담거절', '자동종료', '진행 중'];
+    $('anaTypeTbl').innerHTML = types.length ? `<tr><th class="l">유형</th><th>배분</th>${cols.map(c => `<th>${c}</th>`).join('')}<th>계약 전환</th></tr>` +
+      types.map(t => { const p = parse(t); return `<tr><td class="l"><b>${t.label}</b></td><td>${t.count}</td>${cols.map(c => `<td${c === '상담거절' && p[c] ? ' style="color:#E5484D;font-weight:600"' : ''}>${p[c] || 0}<span class="small"> ${t.count ? Math.round((p[c] || 0) / t.count * 100) : 0}%</span></td>`).join('')}<td><b>${t.count ? ((p['계약신고'] || 0) / t.count * 100).toFixed(1) : 0}%</b></td></tr>`; }).join('') : '<tr><td>데이터 없음</td></tr>';
+
+    // 인사이트 (데이터로 자동 문장)
+    const ins = [];
+    const tp = Object.fromEntries(types.map(t => [t.label, Object.assign(parse(t), { n: t.count })]));
+    if (tp['간편상담']) ins.push(`간편상담이 <b>${tp['간편상담'].n}건(${pct(tp['간편상담'].n, cons).toFixed(0)}%)</b>으로 가장 많지만 계약은 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건으로 끝났어요.`);
+    if (tp['직접상담']) ins.push(`고객이 업체를 골라 신청한 <b>직접상담 ${tp['직접상담'].n}건 중 ${tp['직접상담']['상담거절'] || 0}건을 거절</b>했어요 (계약 ${tp['직접상담']['계약신고'] || 0}건).`);
+    if (tp['파트너사등록']) ins.push(`계약은 주로 <b>파트너사등록(사장님 등록)</b>에서 나와요 — ${tp['파트너사등록'].n}건 중 계약 ${tp['파트너사등록']['계약신고'] || 0}건 (${pct(tp['파트너사등록']['계약신고'] || 0, tp['파트너사등록'].n).toFixed(0)}%).`);
+    const rr = bd.filter(x => x.kind === '거절사유').sort((a, b) => b.count - a.count);
+    if (rr.length) ins.push(`거절 사유 1·2위는 <b>${rr[0].label} ${rr[0].count}건</b>${rr[1] ? `, <b>${rr[1].label} ${rr[1].count}건</b>` : ''} — 시공 인력·주력분야 조정이 상담을 계약으로 바꾸는 첫 단계예요.`);
+    const last = mo[mo.length - 1], prev = mo[mo.length - 2];
+    if (prev && prev.impressions) ins.push(`노출은 ${prev.month} ${won(prev.impressions)} → ${last.month} ${won(last.impressions)}(기준일까지), 시공사례 방문자는 ${won(prev.case_visitors)} → ${won(last.case_visitors)}명이에요.`);
+    $('anaInsight').innerHTML = `<ul>${ins.map(s => `<li>${s}</li>`).join('')}</ul>`;
+
+    // 월별 상담 배분 + 계약 점
+    $('anaConsult').innerHTML = stackBars(mo.map(r => ({ label: r.month, v: { simple: r.consult_simple, direct: r.consult_direct, partner: r.consult_partner } })),
+      [['simple', '간편상담', ANA_C.simple], ['direct', '직접상담(리스팅·포트폴리오)', ANA_C.direct], ['partner', '파트너사등록', ANA_C.partner]],
+      { dots: mo.map(r => r.contracts || 0), dotName: '계약 건수' });
+    // 월별 상담 결과
+    $('anaOutcome').innerHTML = stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
+      [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]]);
+    // 사유
+    const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x.count)); return list.map(x => `<div class="hbar"><span>${x.label}</span><div class="t"><i style="width:${x.count / mx * 100}%;background:${col}"></i></div><b>${x.count}</b></div>`).join(''); };
+    const sr = bd.filter(x => x.kind === '종료사유').sort((a, b) => b.count - a.count);
+    $('anaReason').innerHTML = `<div class="small" style="margin:4px 0 6px">상담거절 ${rr.reduce((s, x) => s + x.count, 0)}건</div>${hb(rr, ANA_C.reject)}<div class="small" style="margin:16px 0 6px">미대면·대면후 종료 ${sr.reduce((s, x) => s + x.count, 0)}건</div>${hb(sr, ANA_C.nomeet)}`;
+    const cty = bd.filter(x => x.kind === '계약유형');
+    $('anaCtype').innerHTML = cty.length ? hb(cty.map(x => ({ label: x.label, count: x.count })), BLUE) + `<div class="small">${cty.map(x => x.extra ? `${x.label}: ${x.extra}` : '').filter(Boolean).join('<br>')}</div>` : '';
+    // 건자재 월별 (카테고리 누적)
+    const catTot = {};
+    mo.forEach(r => (r.gmv_cats || '').split('\n').forEach(l => { const [c, v] = l.split('|'); if (c) catTot[c.trim()] = (catTot[c.trim()] || 0) + Math.max(0, +v || 0); }));
+    const top = Object.entries(catTot).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+    const pal = ['#0B3D91', '#1A73E8', '#5B9BF0', '#93BDF4', '#F5A623', '#8E8E93', '#D1D5DB'];
+    const ck = top.map((c, i) => [c, c, pal[i]]).concat([['기타', '그 외', pal[6]]]);
+    const gtarget = info.gmv_target;
+    $('anaGmvDesc').textContent = `카테고리별 거래액 · 막대 위 숫자 = 합계(만원) · 아래 = 발주 카테고리 수${gtarget ? ` · 점선 = 월 목표 ${man(gtarget)}원` : ''}`;
+    $('anaGmv').innerHTML = stackBars(mo.map(r => { const v = {}; (r.gmv_cats || '').split('\n').forEach(l => { const [c, a] = l.split('|'); if (!c) return; const key = top.includes(c.trim()) ? c.trim() : '기타'; v[key] = (v[key] || 0) + Math.max(0, +a || 0); }); return { label: `${r.month} (${r.cat_count ?? '-'})`, v }; }),
+      ck, { fmt: v => Math.round(v / 10000).toLocaleString('ko-KR'), target: gtarget, targetLabel: gtarget ? `목표 ${man(gtarget)}` : '' });
+    // 계약
+    $('anaCtDesc').textContent = `계약 성과(사장님센터) · 막대 = 건수 · 아래 = 계약금액${ctTarget ? ` · 점선 = 월 목표 ${ctTarget}건` : ''}`;
+    $('anaCt').innerHTML = stackBars(mo.map(r => ({ label: `${r.month} ${r.contract_amount ? eok(r.contract_amount) : ''}`, v: { c: r.contracts || 0 } })), [['c', '계약 건수', BLUE]],
+      { h: 170, target: ctTarget, targetLabel: ctTarget ? `목표 ${ctTarget}건` : '' });
+    $('anaTraffic').innerHTML = lines(mo, [['impressions', '노출 수', BLUE], ['clicks', '클릭 수', '#F5A623'], ['case_visitors', '시공사례 방문자', '#0B3D91']]);
+  }
+
   // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
   function showTab(t) {
     $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're';
+    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're'; $('tab-ana').hidden = t !== 'ana';
     if (t === 're') { loadRE().then(() => RE.map && setTimeout(() => RE.map.invalidateSize(), 50)); }
-    history.replaceState(null, '', location.search + (t === 're' ? '#re' : ''));
+    history.replaceState(null, '', location.search + (t === 'perf' ? '' : '#' + t));
   }
 
   async function load() {
@@ -870,6 +1007,7 @@
       }
       render(d);
       renderLive(lv);
+      loadAna(db);
     } catch (e) {
       $('err').style.display = 'block';
       $('err').textContent = '데이터를 불러오지 못했어요: ' + e.message + ' (F12 → Console 확인)';
@@ -937,6 +1075,7 @@
 
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   if (location.hash === '#re') showTab('re');
+  if (location.hash === '#ana') window.__wantAna = true;
   load();
 </script>
 </body>
