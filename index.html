@@ -22,6 +22,13 @@
   .rk .big{font-size:30px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
   .rk .big small{font-size:15px;font-weight:600;color:var(--sub);margin-left:2px}
   .rk .foot{font-size:12px;color:var(--sub);margin-top:2px}
+  .pbar{margin-top:12px}
+  .ptrack{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,#3182f6 0%,#9cc4fb 25%,#e5e8eb 50%,#f2c9c9 80%,#f04452 100%)}
+  .ptrack .zone{position:absolute;top:-3px;bottom:-3px;border-left:1px dashed #b0b8c1}
+  .ptrack .pdot{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;border:3px solid #191f28;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .ptrack .ptag{position:absolute;bottom:16px;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;background:#191f28;color:#fff;padding:2px 7px;border-radius:6px}
+  .pticks{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-top:6px}
+  .pnote{font-size:12px;color:var(--sub);margin-top:4px}
   .vs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
   .vs div{padding:8px 10px;font-size:12.5px;border-right:1px solid var(--line);font-variant-numeric:tabular-nums}
   .vs div:last-child{border-right:none}
@@ -367,12 +374,12 @@
       $('rank').innerHTML = `
         <div class="rkcol"><div class="rk"><div class="label">${rk.area} 상권순위</div>
           <div class="big">${rk.area_rank}<small>등</small></div>
-          ${rk.area_total ? `<div class="foot">노출 ${won(rk.area_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.area_rank, rk.area_total)}%</b></div>` : ''}
+          ${rk.area_total ? `<div class="foot">노출 ${won(rk.area_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.area_rank, rk.area_total)}%</b></div>${pctBar(rk.area_rank, rk.area_total)}` : ''}
           <div class="foot">${rk.prev_ranks || ''}</div>
           ${rk.prev_area_rank != null ? `<div class="dline">전월 ${rk.prev_area_rank}등 대비 ${delta(rk.area_rank, rk.prev_area_rank, '계단', { rank: true })}</div>` : ''}</div>
         <div class="rk"><div class="label">전국 순위</div>
           <div class="big">${rk.national_rank}<small>위</small></div>
-          ${rk.national_total ? `<div class="foot">${won(rk.national_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.national_rank, rk.national_total)}%</b></div>` : ''}
+          ${rk.national_total ? `<div class="foot">${won(rk.national_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.national_rank, rk.national_total)}%</b></div>${pctBar(rk.national_rank, rk.national_total)}` : ''}
           <div class="foot">건자재 실적 기준</div></div></div>
         ${!rk.leader_name ? '' : `<div class="rk cmp"><div class="label">${rk.leader_label ? `비교 업체 — ${rk.leader_name} (${rk.leader_label})` : `${rk.area} 상권 1등과 비교`}</div>
           <div class="vs">
@@ -552,6 +559,17 @@
   }
 
   function topPct(rank, total) { return (rank / total * 100).toFixed(1); }
+  // 백분위 막대: 왼쪽 1등 → 오른쪽 꼴등, 내 위치 점 표시
+  function pctBar(rank, total) {
+    const x = total > 1 ? (rank - 1) / (total - 1) * 100 : 0;
+    const tx = Math.min(Math.max(x, 12), 88);
+    return `<div class="pbar" style="padding-top:20px"><div class="ptrack">
+        <span class="zone" style="left:25%"></span><span class="zone" style="left:50%"></span><span class="zone" style="left:75%"></span>
+        <span class="ptag" style="left:${tx}%">내 위치 · 상위 ${topPct(rank, total)}%</span>
+        <span class="pdot" style="left:${x}%"></span></div>
+      <div class="pticks"><span>1등</span><span>상위 25%</span><span>50%</span><span>75%</span><span>${won(total)}등</span></div>
+      <div class="pnote">앞에 ${won(rank - 1)}개 · 뒤에 ${won(total - rank)}개 업체</div></div>`;
+  }
 
   function renderSuggest(rows, info) {
     if (!$('rank').innerHTML.trim()) $('rank').style.display = 'none';
