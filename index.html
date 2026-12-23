@@ -157,6 +157,29 @@
   #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
   @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
   @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
+  /* PDF 다운로드 */
+  .tabbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-6px 0 18px;border-bottom:1px solid var(--line)}
+  .tabbar .tabs{margin:0;border-bottom:0}
+  .tabs button{white-space:nowrap}
+  .pdfbtn{flex:none;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:10px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .pdfbtn:disabled{opacity:.6;cursor:default}
+  @media (max-width:520px){.tabbar{flex-wrap:wrap}.pdfbtn{margin-bottom:8px}}
+  /* PDF용 화면: 휴대폰에서 눌러도 항상 PC 배치로 */
+  #pdfHost{position:absolute;left:-20000px;top:0;width:1000px;background:#fff}
+  #pdfHost .rankbar{grid-template-columns:1fr 2.8fr}
+  #pdfHost .rkcol{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  #pdfHost .g4,#pdfHost .live .row{grid-template-columns:repeat(4,1fr)}
+  #pdfHost .g2{grid-template-columns:1.25fr 1fr}
+  #pdfHost .g2e{grid-template-columns:1fr 1fr}
+  #pdfHost .grid>*{min-width:0}
+  #pdfHost .ana-kpis{grid-template-columns:repeat(5,1fr)}
+  #pdfHost .tablewrap{overflow:visible}
+  #tab-ana svg,#pdfHost svg{overflow:visible}
+  #pdfHost #anaTypeTbl{font-size:12px}
+  #pdfHost #anaTypeTbl th,#pdfHost #anaTypeTbl td{white-space:nowrap;padding-left:2px;padding-right:2px}
+  #pdfHost #anaTypeTbl th{font-size:11px}
+  #pdfHost #anaTypeTbl .small{font-size:10px}
+  #pdfHost .pdf-t{font-size:18px;font-weight:700;margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -175,7 +198,10 @@
     <div class="meta" id="asof"></div>
   </header>
 
-  <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="re">부동산 지표</button></nav>
+  <div class="tabbar">
+    <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="re">부동산 지표</button></nav>
+    <button type="button" id="pdfBtn" class="pdfbtn">PDF 다운로드</button>
+  </div>
 
   <div id="tab-perf">
   <section class="rankbar" id="rank"></section>
@@ -1028,6 +1054,125 @@
     if (t === 're') { loadRE().then(() => RE.map && setTimeout(() => RE.map.invalidateSize(), 50)); }
     history.replaceState(null, '', location.search + (t === 'perf' ? '' : '#' + t));
   }
+
+  // ── PDF 다운로드 (성과 지표 + 성과분석) ──
+  // 카드 중간에서 잘리지 않게 카드 단위로 페이지를 나누고, 한 페이지보다 긴 표만 행 사이에서 나눔
+  const PDF = { W: 1000, SCALE: 2, MX: 8, MT: 9, MB: 12 };   // 배치 폭(px), 해상도, 여백(mm)
+  PDF.MM = (210 - PDF.MX * 2) / PDF.W;
+  PDF.H = Math.floor((297 - PDF.MT - PDF.MB) / PDF.MM);      // 한 페이지에 들어가는 높이(px)
+
+  async function pdfFonts() {
+    if (PDF.fonts != null) return PDF.fonts;
+    const base = 'https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/woff2/Pretendard-';
+    const list = await Promise.all([['Regular', 400], ['SemiBold', 600], ['Bold', 700], ['ExtraBold', 800]].map(async ([n, w]) => {
+      const res = await fetch(base + n + '.woff2');
+      if (!res.ok) throw new Error('글꼴을 불러오지 못했어요');
+      const blob = await res.blob();
+      const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); });
+      return `@font-face{font-family:Pretendard;font-weight:${w};src:url(${url}) format('woff2')}`;
+    }));
+    return PDF.fonts = list.join('');
+  }
+
+  // 나눠도 되는 덩어리 목록 [위, 아래, 표 머리행]
+  function pdfUnits(root) {
+    const y0 = root.getBoundingClientRect().top, out = [];
+    const box = el => { const r = el.getBoundingClientRect(); return [r.top - y0, r.bottom - y0]; };
+    const walk = el => {
+      const [t, b] = box(el);
+      if (b - t < 1) return;
+      if (b - t <= PDF.H || !el.children.length || el.tagName === 'svg') { out.push({ t, b }); return; }
+      if (el.tagName === 'TABLE') {
+        const rows = [...el.rows], hd = rows[0] && rows[0].querySelector('th') ? box(rows[0]) : null;
+        let start = null;
+        rows.forEach((tr, i) => {
+          const [a, z] = box(tr); if (start == null) start = a;
+          // 구분행·머리행은 다음 행과, 현장행은 바로 아래 품목행과 붙여 둠
+          const next = rows[i + 1];
+          if (next && (i === 0 && hd || tr.classList.contains('grp') || tr.classList.contains('has-items'))) return;
+          out.push({ t: start, b: z, hd: hd && start > hd[0] + 1 ? hd : null }); start = null;
+        });
+        return;
+      }
+      [...el.children].forEach(walk);
+    };
+    [...root.children].forEach(walk);
+    // 옆으로 나란히 있는 카드는 한 덩어리로 합침
+    return out.sort((a, b) => a.t - b.t).reduce((m, u) => { const l = m[m.length - 1]; if (l && u.t < l.b - 1) l.b = Math.max(l.b, u.b); else m.push(u); return m; }, []);
+  }
+
+  function pdfPaginate(units) {
+    const pages = []; let cur = null;
+    units.forEach(u => {
+      const open = () => { cur = { t: u.t, b: u.b, hd: u.hd || null }; pages.push(cur); };
+      if (!cur) return open();
+      const head = cur.hd ? cur.hd[1] - cur.hd[0] : 0;
+      if (u.b - cur.t + head <= PDF.H) cur.b = u.b; else open();
+    });
+    return pages;
+  }
+
+  async function pdfSection(tabId, title) {
+    const host = document.createElement('div'); host.id = 'pdfHost';
+    const head = document.querySelector('.wrap > header').cloneNode(true);
+    const h = document.createElement('div'); h.className = 'pdf-t'; h.textContent = title;
+    host.append(head, h);
+    [...$(tabId).children].forEach(c => { if (getComputedStyle(c).display !== 'none') host.append(c.cloneNode(true)); });
+    document.body.append(host);
+    try {
+      // 순위 막대의 '내 위치' 말풍선이 카드 밖으로 나가면 안쪽으로 밀기
+      host.querySelectorAll('.ptag').forEach(t => {
+        const a = t.getBoundingClientRect(), b = t.closest('.pbar').getBoundingClientRect();
+        const dx = Math.max(0, b.left - a.left) - Math.max(0, a.right - b.right);
+        if (dx) t.style.marginLeft = dx + 'px';
+      });
+      const height = Math.ceil(host.getBoundingClientRect().height) + 2;
+      const pages = pdfPaginate(pdfUnits(host));
+      const shot = await htmlToImage.toCanvas(host, { width: PDF.W, height, pixelRatio: Math.min(PDF.SCALE, 16000 / height), skipAutoScale: true,
+        backgroundColor: '#ffffff', fontEmbedCSS: await pdfFonts(), style: { position: 'static', left: '0', top: '0', margin: '0' } });
+      return { shot, pages };
+    } finally { host.remove(); }
+  }
+
+  async function makePdf() {
+    if (!window.__info) throw new Error('데이터를 아직 불러오는 중이에요. 잠시 후 다시 눌러 주세요');
+    const cdn = 'https://cdn.jsdelivr.net/npm/';
+    if (!window.htmlToImage) await loadScript(cdn + 'html-to-image@1.11.13/dist/html-to-image.js');
+    if (!window.jspdf) await loadScript(cdn + 'jspdf@2.5.2/dist/jspdf.umd.min.js');
+    await document.fonts.ready;
+    const parts = [await pdfSection('tab-perf', '성과 지표')];
+    if (!$('tabAna').hidden) parts.push(await pdfSection('tab-ana', '성과분석'));
+    const doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const total = parts.reduce((s, p) => s + p.pages.length, 0), info = window.__info;
+    const K = PDF.SCALE / PDF.MM, px = mm => Math.round(mm * K);   // mm → 캔버스 px
+    let no = 0; PDF.pages = [];
+    parts.forEach(({ shot, pages }) => pages.forEach(p => {
+      const c = document.createElement('canvas'); c.width = px(210); c.height = px(297);
+      const g = c.getContext('2d'), S = shot.width / PDF.W;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      const hh = p.hd ? p.hd[1] - p.hd[0] : 0, full = p.b - p.t + hh;
+      const fit = Math.min(1, PDF.H / full), x = px(PDF.MX) + (1 - fit) * PDF.W * PDF.SCALE / 2;   // 아주 긴 한 덩어리는 축소해서 한 장에
+      const put = (t, b, at) => g.drawImage(shot, 0, t * S, shot.width, (b - t) * S, x, px(PDF.MT) + at * PDF.SCALE * fit, PDF.W * PDF.SCALE * fit, (b - t) * PDF.SCALE * fit);
+      if (p.hd) put(p.hd[0], p.hd[1], 0);
+      put(p.t, p.b, hh);
+      no++;
+      g.fillStyle = '#6B7280'; g.font = `${11 * PDF.SCALE}px Pretendard, sans-serif`; g.textBaseline = 'middle';
+      g.fillText(`${info.name} · ${info.month_label}`, px(PDF.MX), px(291));
+      g.textAlign = 'right'; g.fillText(`${no} / ${total}`, px(210 - PDF.MX), px(291));
+      if (no > 1) doc.addPage();
+      doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+      PDF.pages.push(p);
+    }));
+    const clean = t => String(t || '').replace(/[\\/:*?"<>|]/g, '').trim();
+    return { doc, name: `${clean(info.name)}_성과리포트_${clean(info.month_label)}.pdf` };
+  }
+
+  $('pdfBtn').onclick = async () => {
+    const b = $('pdfBtn'); b.disabled = true; b.textContent = 'PDF 만드는 중…';
+    try { const { doc, name } = await makePdf(); doc.save(name); }
+    catch (e) { console.error(e); alert('PDF를 만들지 못했어요: ' + (e.message || '네트워크 연결을 확인해 주세요')); }
+    finally { b.disabled = false; b.textContent = 'PDF 다운로드'; }
+  };
 
   async function load() {
     if (SUPABASE_URL.startsWith('YOUR')) { setupSearch([SAMPLE.info, { partner_id: '14622', name: '디자인하임', area: '성남시' }]); applyLive(SAMPLE, SAMPLE_LIVE); render(SAMPLE); renderLive(SAMPLE_LIVE); return; }   // 연결 전에는 샘플로 미리보기
