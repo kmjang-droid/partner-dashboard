@@ -199,7 +199,7 @@
   </header>
 
   <div class="tabbar">
-    <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="re">부동산 지표</button></nav>
+    <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="order" id="tabOrder">의무발주</button><button data-tab="re">부동산 지표</button></nav>
     <button type="button" id="pdfBtn" class="pdfbtn">PDF 다운로드</button>
   </div>
 
@@ -254,13 +254,6 @@
     <div class="grid g4" id="traffic"></div>
   </section>
 
-  <section class="card" style="margin-top:16px">
-    <h2 id="mandTitle">건자재 4대 의무발주 점검</h2>
-    <div class="desc" id="mandDesc">전월 계약신고 현장 · 계약서 ◆ 표시 항목 대비 11·12월 실제 발주 (창호 · 도배 · 욕실 · 바닥)</div>
-    <div class="summary" id="mandSummary"></div>
-    <div class="tablewrap"><table id="mand"></table></div>
-    <div class="note" id="mandNote">✅ 발주 확인 · ⚠️ 의무 항목 미발주 · 예정 = 발주 예정 · 확인 전 = 계약서 ◆ 항목 확인 전 · – 의무 항목 아님</div>
-  </section>
   </div><!-- /tab-perf -->
 
   <div id="tab-ana" hidden>
@@ -278,6 +271,16 @@
       <div class="card"><h2>월별 계약 실적</h2><div class="desc" id="anaCtDesc"></div><div id="anaCt"></div><h2 style="margin-top:20px">월별 조회수</h2><div class="desc">노출 · 클릭 · 시공사례 방문자 (사장님센터 광고성과 월간)</div><div id="anaTraffic"></div></div>
     </section>
   </div><!-- /tab-ana -->
+
+  <div id="tab-order" hidden>
+  <section class="card">
+    <h2 id="mandTitle">건자재 4대 의무발주 점검</h2>
+    <div class="desc" id="mandDesc">전월 계약신고 현장 · 계약서 ◆ 표시 항목 대비 11·12월 실제 발주 (창호 · 도배 · 욕실 · 바닥)</div>
+    <div class="summary" id="mandSummary"></div>
+    <div class="tablewrap"><table id="mand"></table></div>
+    <div class="note" id="mandNote">✅ 발주 확인 · ⚠️ 의무 항목 미발주 · 예정 = 발주 예정 · 확인 전 = 계약서 ◆ 항목 확인 전 · – 의무 항목 아님</div>
+  </section>
+  </div><!-- /tab-order -->
 
   <div id="tab-re" hidden>
     <section class="card">
@@ -539,6 +542,10 @@
 
     // 4대 의무발주 (스탠다드가 아닌 업체는 '건자재 발주 제안'으로 표시)
     const rows = d.mandatory.sort((a, b) => a.sort_order - b.sort_order);
+    // 현장 데이터가 없는 업체는 탭을 숨김 · 스탠다드가 아닌 업체는 탭 이름을 '발주 제안'으로
+    $('tabOrder').hidden = !rows.length;
+    $('tabOrder').textContent = info.tier === '일반' ? '발주 제안' : '의무발주';
+    if (!rows.length && !$('tab-order').hidden) showTab('perf');
     if (info.tier === '일반') { renderSuggest(rows, info); return; }
     const items = [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']];
     const started = r => r.stage === '종료·진행';
@@ -1087,12 +1094,12 @@
   // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
   function showTab(t) {
     $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're'; $('tab-ana').hidden = t !== 'ana';
+    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're'; $('tab-ana').hidden = t !== 'ana'; $('tab-order').hidden = t !== 'order';
     if (t === 're') { loadRE().then(() => RE.map && setTimeout(() => RE.map.invalidateSize(), 50)); }
     history.replaceState(null, '', location.search + (t === 'perf' ? '' : '#' + t));
   }
 
-  // ── PDF 다운로드 (성과 지표 + 성과분석) ──
+  // ── PDF 다운로드 (성과 지표 + 성과분석 + 의무발주) ──
   // 카드 중간에서 잘리지 않게 카드 단위로 페이지를 나누고, 한 페이지보다 긴 표만 행 사이에서 나눔
   const PDF = { W: 1000, SCALE: 4, MX: 8, MT: 9, MB: 12 };   // 배치 폭(px), 해상도, 여백(mm)
   PDF.MM = (210 - PDF.MX * 2) / PDF.W;
@@ -1182,6 +1189,7 @@
     await document.fonts.ready;
     const parts = [await pdfSection('tab-perf', '성과 지표')];
     if (!$('tabAna').hidden) parts.push(await pdfSection('tab-ana', '성과분석'));
+    if (!$('tabOrder').hidden) parts.push(await pdfSection('tab-order', $('tabOrder').textContent));
     const doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
     const total = parts.reduce((s, p) => s + p.pages.length, 0), info = window.__info;
     const K = PDF.SCALE / PDF.MM, px = mm => Math.round(mm * K);   // mm → 캔버스 px
@@ -1314,6 +1322,7 @@
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   if (location.hash === '#re') showTab('re');
   if (location.hash === '#ana') window.__wantAna = true;
+  if (location.hash === '#order') showTab('order');
   load();
 </script>
 </body>
