@@ -266,7 +266,7 @@
   <div id="tab-ana" hidden>
     <section class="card"><h2>성과분석 · 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
     <section class="grid g2e" style="margin-top:16px">
-      <div class="card"><h2>월별 상담 배분 · 계약</h2><div class="desc">상담 신청월 기준 유형별 배분 · 파란 점 = 계약 건수(계약 월 기준)</div><div id="anaConsult"></div></div>
+      <div class="card"><h2>월별 상담 배분 · 계약</h2><div class="desc">신청월 기준 · 막대 안 = 유형별 건수 · 막대 위 = 전체 · 파란 점 = 계약(계약 월)</div><div id="anaConsult"></div></div>
       <div class="card"><h2>월별 상담 결과</h2><div class="desc">상담 신청월 기준 현재 상담상태 · 자동종료 = 업체가 매칭수락 안 함</div><div id="anaOutcome"></div></div>
     </section>
     <section class="grid g2e" style="margin-top:16px">
@@ -952,8 +952,15 @@
     let g = '';
     for (let i = 0; i <= nt; i++) { const v = max / nt * i; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#EEF0F3"/><text x="${L - 4}" y="${y(v) + 4}" font-size="10" fill="#8B95A1" text-anchor="end">${opts.fmt ? opts.fmt(v) : Math.round(v)}</text>`; }
     rows.forEach((r, i) => {
-      const x = L + i * bw + bw * 0.2, w = bw * 0.6; let acc = 0;
-      keys.forEach(([k, , c]) => { const v = Math.max(0, r.v[k] || 0); if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${c}"><title>${r.label} ${keys.find(z => z[0] === k)[1]} ${opts.fmt ? opts.fmt(v) : v}</title></rect>`; acc += v; });
+      const x = L + i * bw + bw * 0.2, w = bw * 0.6, segs = []; let acc = 0;
+      keys.forEach(([k, , c]) => { const v = Math.max(0, r.v[k] || 0); if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${c}"><title>${r.label} ${keys.find(z => z[0] === k)[1]} ${opts.fmt ? opts.fmt(v) : v}</title></rect>`; if (opts.segLabels) segs.push([v, (y(acc) + y(acc + v)) / 2, y(acc) - y(acc + v), c, k]); acc += v; });
+      // 유형별 건수: 칸이 넉넉하면 칸 안에, 좁으면 막대 왼쪽에 같은 색 글씨로
+      let ly = H - B + 6;
+      segs.forEach(([v, cy, h, c, k]) => {
+        if (h >= 12) { g += `<text x="${x + w / 2}" y="${cy + 3.8}" font-size="10.5" font-weight="700" text-anchor="middle" fill="${opts.segLabels[k][0]}">${v}</text>`; return; }
+        ly = Math.min(cy + 3.5, ly - 10);
+        g += `<text x="${x - 3}" y="${ly}" font-size="10" font-weight="700" text-anchor="end" fill="${opts.segLabels[k][1]}">${v}</text>`;
+      });
       g += `<text x="${x + w / 2}" y="${y(acc) - 4}" font-size="11" text-anchor="middle" fill="#1F2328" font-weight="600">${opts.fmt ? opts.fmt(acc) : acc}</text>`;
       g += `<text x="${x + w / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="#6B7280">${r.label}</text>`;
       if (opts.dots) { const dv = opts.dots[i]; if (dv != null) { const cy = y(dv * (opts.dotScale || 1)); g += `<circle cx="${x + w + 8}" cy="${cy}" r="9" fill="${ANA_C.contract}"/><text x="${x + w + 8}" y="${cy + 4}" font-size="10" fill="#fff" text-anchor="middle" font-weight="700">${dv}</text>`; } }
@@ -1044,10 +1051,11 @@
     // 월별 상담 배분 + 계약 점
     $('anaConsult').innerHTML = stackBars(mo.map(r => ({ label: r.month, v: { simple: r.consult_simple, direct: r.consult_direct, partner: r.consult_partner } })),
       [['simple', '간편상담', ANA_C.simple], ['direct', '직접상담(리스팅·포트폴리오)', ANA_C.direct], ['partner', '파트너사등록', ANA_C.partner]],
-      { dots: mo.map(r => r.contracts || 0), dotName: '계약 건수' });
+      { h: 250, dots: mo.map(r => r.contracts || 0), dotName: '계약 건수',
+        segLabels: { simple: ['#0B2A5B', '#2F6FBF'], direct: ['#fff', BLUE], partner: ['#fff', '#6B6B70'] } });
     // 월별 상담 결과
     $('anaOutcome').innerHTML = stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
-      [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]]);
+      [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]], { h: 250 });
     // 사유
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x.count)); return list.map(x => `<div class="hbar"><span>${x.label}</span><div class="t"><i style="width:${x.count / mx * 100}%;background:${col}"></i></div><b>${x.count}</b></div>`).join(''); };
     const sr = bd.filter(x => x.kind === '종료사유').sort((a, b) => b.count - a.count);
@@ -1081,7 +1089,7 @@
 
   // ── PDF 다운로드 (성과 지표 + 성과분석) ──
   // 카드 중간에서 잘리지 않게 카드 단위로 페이지를 나누고, 한 페이지보다 긴 표만 행 사이에서 나눔
-  const PDF = { W: 1000, SCALE: 2, MX: 8, MT: 9, MB: 12 };   // 배치 폭(px), 해상도, 여백(mm)
+  const PDF = { W: 1000, SCALE: 4, MX: 8, MT: 9, MB: 12 };   // 배치 폭(px), 해상도, 여백(mm)
   PDF.MM = (210 - PDF.MX * 2) / PDF.W;
   PDF.H = Math.floor((297 - PDF.MT - PDF.MB) / PDF.MM);      // 한 페이지에 들어가는 높이(px)
 
@@ -1152,8 +1160,11 @@
       });
       const height = Math.ceil(host.getBoundingClientRect().height) + 2;
       const pages = pdfPaginate(pdfUnits(host));
-      const shot = await htmlToImage.toCanvas(host, { width: PDF.W, height, pixelRatio: Math.min(PDF.SCALE, 16000 / height), skipAutoScale: true,
+      // 화면을 벡터(SVG)로 한 번만 떠 두고, 페이지마다 고해상도로 직접 그림 (긴 화면도 해상도가 떨어지지 않음)
+      const svg = await htmlToImage.toSvg(host, { width: PDF.W, height, skipAutoScale: true,
         backgroundColor: '#ffffff', fontEmbedCSS: await pdfFonts(), style: { position: 'static', left: '0', top: '0', margin: '0' } });
+      const shot = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('화면을 이미지로 바꾸지 못했어요')); im.src = svg; });
+      await shot.decode().catch(() => {});
       return { shot, pages };
     } finally { host.remove(); }
   }
@@ -1172,11 +1183,14 @@
     let no = 0; PDF.pages = [];
     parts.forEach(({ shot, pages }) => pages.forEach(p => {
       const c = document.createElement('canvas'); c.width = px(210); c.height = px(297);
-      const g = c.getContext('2d'), S = shot.width / PDF.W;
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
       g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       const hh = p.hd ? p.hd[1] - p.hd[0] : 0, full = p.b - p.t + hh;
       const fit = Math.min(1, PDF.H / full), x = px(PDF.MX) + (1 - fit) * PDF.W * PDF.SCALE / 2;   // 아주 긴 한 덩어리는 축소해서 한 장에
-      const put = (t, b, at) => g.drawImage(shot, 0, t * S, shot.width, (b - t) * S, x, px(PDF.MT) + at * PDF.SCALE * fit, PDF.W * PDF.SCALE * fit, (b - t) * PDF.SCALE * fit);
+      const k = PDF.SCALE * fit, top = px(PDF.MT);
+      const put = (t, b, at) => { g.save(); g.beginPath(); g.rect(x, top + at * k, PDF.W * k, (b - t) * k); g.clip();
+        g.drawImage(shot, x, top + (at - t) * k, PDF.W * k, shot.height * k); g.restore(); };
       if (p.hd) put(p.hd[0], p.hd[1], 0);
       put(p.t, p.b, hh);
       no++;
