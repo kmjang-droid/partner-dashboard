@@ -367,12 +367,14 @@
       $('rank').innerHTML = `
         <div class="rkcol"><div class="rk"><div class="label">${rk.area} 상권순위</div>
           <div class="big">${rk.area_rank}<small>등</small></div>
+          ${rk.area_total ? `<div class="foot">노출 ${won(rk.area_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.area_rank, rk.area_total)}%</b></div>` : ''}
           <div class="foot">${rk.prev_ranks || ''}</div>
           ${rk.prev_area_rank != null ? `<div class="dline">전월 ${rk.prev_area_rank}등 대비 ${delta(rk.area_rank, rk.prev_area_rank, '계단', { rank: true })}</div>` : ''}</div>
         <div class="rk"><div class="label">전국 순위</div>
           <div class="big">${rk.national_rank}<small>위</small></div>
+          ${rk.national_total ? `<div class="foot">${won(rk.national_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.national_rank, rk.national_total)}%</b></div>` : ''}
           <div class="foot">건자재 실적 기준</div></div></div>
-        <div class="rk cmp"><div class="label">${rk.leader_label ? `비교 업체 — ${rk.leader_name} (${rk.leader_label})` : `${rk.area} 상권 1등과 비교`}</div>
+        ${!rk.leader_name ? '' : `<div class="rk cmp"><div class="label">${rk.leader_label ? `비교 업체 — ${rk.leader_name} (${rk.leader_label})` : `${rk.area} 상권 1등과 비교`}</div>
           <div class="vs">
             <div class="h">구분</div><div class="h">${rk.leader_name} (${rk.leader_label || '1등'})${rk.leader_live ? ' <span class="badge" style="margin-left:4px">자동</span>' : ''}</div><div class="h">${info.name}</div>
             <div>건자재 실적</div><div>${won(rk.leader_amount)}원</div><div>${won(m.final_amount)}원</div>
@@ -385,7 +387,7 @@
           ${rk.area_avg_direct != null ? `<div class="avgline">📊 ${rk.area} 노출업체 평균 대비 ${info.name} —
             직접상담 <b>${direct ? direct.count : 0}건</b> vs 평균 ${rk.area_avg_direct}건 (${sgn((direct ? direct.count : 0) - rk.area_avg_direct)}) ·
             계약 <b>${ct.contracts}건</b> vs 평균 ${rk.area_avg_contracts}건 (${sgn(ct.contracts - rk.area_avg_contracts)})</div>` : ''}
-          ${missHtml}</div>`;
+          ${missHtml}</div>`}`;
     }
 
     // KPI 카드
@@ -549,8 +551,10 @@
     $('mand').innerHTML = html;
   }
 
+  function topPct(rank, total) { return (rank / total * 100).toFixed(1); }
+
   function renderSuggest(rows, info) {
-    $('rank').style.display = 'none';
+    if (!$('rank').innerHTML.trim()) $('rank').style.display = 'none';
     $('mandTitle').textContent = '건자재 발주 제안 · 계약 견적서 기준';
     $('mandDesc').textContent = `${info.name}은 스탠다드 업체가 아니라 4대 의무발주 대상은 아니에요. 계약 견적서에서 오늘의집 건자재로 바꿀 수 있는 품목을 뽑았어요.`;
     $('mandNote').textContent = '✅ 오늘의집 발주 확인 · 💡 다음 현장부터 오늘의집 발주 제안 · 금액은 계약 견적서 기준(자재+시공 포함일 수 있음)';
