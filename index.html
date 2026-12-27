@@ -165,6 +165,9 @@
   #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
   @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
   @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
+  .btns{display:inline-flex;gap:8px;flex:none}
+  .updbtn{background:#fff!important;color:var(--blue)!important;box-shadow:inset 0 0 0 1.5px var(--blue)}
+  .updbtn:disabled{opacity:.75;cursor:progress}
   /* 상권 내 위치 그래프 */
   .posleg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin:0 0 14px}
   .posleg span{display:inline-flex;align-items:center;gap:6px}
@@ -224,7 +227,7 @@
 
   <div class="tabbar">
     <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="order" id="tabOrder">의무발주</button><button data-tab="re">부동산 지표</button></nav>
-    <button type="button" id="pdfBtn" class="pdfbtn">PDF 다운로드</button>
+    <span class="btns"><button type="button" id="updBtn" class="pdfbtn updbtn" title="시트의 최신 값으로 다시 계산해요 (1~4분)">↻ 업데이트</button><button type="button" id="pdfBtn" class="pdfbtn">PDF 다운로드</button></span>
   </div>
 
   <div id="tab-perf">
@@ -1400,6 +1403,25 @@
     const clean = t => String(t || '').replace(/[\\/:*?"<>|]/g, '').trim();
     return { doc, name: `${clean(info.name)}_성과리포트_${clean(info.month_label)}.pdf` };
   }
+
+  // 업데이트 버튼: 요청 저장(request_refresh) → Apps Script가 1분 안에 확인해 다시 계산 → 새 값이 들어오면 새로고침
+  $('updBtn').onclick = async () => {
+    const b = $('updBtn'), db = window.__db, wait = ms => new Promise(r => setTimeout(r, ms));
+    const done = (t, tip) => { b.textContent = t; b.title = tip || ''; setTimeout(() => { b.disabled = false; b.textContent = '↻ 업데이트'; }, 6000); };
+    if (!db) return;
+    b.disabled = true; b.textContent = '요청 중…';
+    const r = await db.rpc('request_refresh');
+    if (r.error) { console.error('request_refresh:', r.error.message); return done('요청 실패', r.error.message); }
+    const req = Date.parse(r.data), t0 = Date.now();
+    while (Date.now() - t0 < 7 * 60000) {
+      const q = await db.from('partner_live').select('updated_at').order('updated_at', { ascending: false }).limit(1);
+      if (!q.error && q.data.length && Date.parse(q.data[0].updated_at) > req) { b.textContent = '완료 ✓'; await wait(700); location.reload(); return; }
+      const sec = Math.floor((Date.now() - t0) / 1000);
+      b.textContent = `업데이트 중 ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      await wait(4000);
+    }
+    done('아직 반영 전이에요', '잠시 뒤 새로고침해 주세요');
+  };
 
   $('pdfBtn').onclick = async () => {
     const b = $('pdfBtn'); b.disabled = true; b.textContent = 'PDF 만드는 중…';
