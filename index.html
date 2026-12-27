@@ -433,8 +433,9 @@
         </div>` : '';
       $('rank').innerHTML = `
         <div class="rkcol"><div class="rk"><div class="label">${rk.area} 상권순위</div>
-          <div class="big">${rk.area_rank}<small>등</small></div>
-          ${rk.area_total ? `<div class="foot">노출 ${won(rk.area_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.area_rank, rk.area_total)}%</b></div>${pctBar(rk.area_rank, rk.area_total)}` : ''}
+          ${rk.area_rank != null ? `<div class="big">${rk.area_rank}<small>등</small></div>` : '<div class="big" style="font-size:22px">순위 없음</div><div class="foot">리스팅 프리미엄 노출 목록에 없어요</div>'}
+          ${rk.area_total && rk.area_rank != null ? `<div class="foot">전체 노출업체 <b>${won(rk.area_total)}개</b> 중 <b>${rk.area_rank}위</b> · <b style="color:var(--blue)">상위 ${topPct(rk.area_rank, rk.area_total)}%</b></div>${pctBar(rk.area_rank, rk.area_total)}` : ''}
+          ${rk.area_std_total && rk.area_rank != null ? `<div class="foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">스탠다드 노출업체 <b>${won(rk.area_std_total)}개</b> 중 <b>${rk.area_rank}위</b> · <b style="color:var(--blue)">상위 ${topPct(rk.area_rank, rk.area_std_total)}%</b></div>${pctBar(rk.area_rank, rk.area_std_total)}` : ''}
           <div class="foot">${rk.prev_ranks || ''}</div>
           ${rk.prev_area_rank != null ? `<div class="dline">전월 ${rk.prev_area_rank}등 대비 ${delta(rk.area_rank, rk.prev_area_rank, '계단', { rank: true })}</div>` : ''}</div>
         <div class="rk"><div class="label">전국 순위</div>
@@ -459,7 +460,7 @@
     }
 
     // KPI 카드
-    const prog = pct(m.final_amount, m.target_amount);
+    const prog = Math.max(0, pct(m.final_amount, m.target_amount));
     const pm = mats.length > 1 ? mats[mats.length - 2] : null;
     const pc = cons.length > 1 ? cons[cons.length - 2] : null;
     const pt = tr.length > 1 ? tr[tr.length - 2] : null;
@@ -484,14 +485,14 @@
 
     // 건자재 진도율 도넛
     $('matDonut').innerHTML = donut(
-      [{ v: Math.min(m.final_amount, m.target_amount), c: BLUE }, { v: Math.max(m.target_amount - m.final_amount, 0), c: GRAY }],
+      [{ v: Math.max(Math.min(m.final_amount, m.target_amount), 0), c: BLUE }, { v: Math.max(m.target_amount - Math.max(m.final_amount, 0), 0), c: GRAY }],
       200, prog.toFixed(1) + '%', '목표 진도율');
     const remain = Math.max(m.target_amount - m.final_amount, 0);
     $('matLegend').innerHTML = `
       <div><span class="dot" style="background:${BLUE}"></span>현재 실적 <b>${won(m.final_amount)}원</b></div>
       <div><span class="dot" style="background:${GRAY}"></span>목표까지 남은 금액 <b>${won(remain)}원</b></div>
       <div class="small">목표 ${won(m.target_amount)}원 (${goalGrade}구간)</div>
-      ${next ? `<div class="small">다음 ${next.grade}구간까지 <b style="color:#1A73E8">${won(next.min_amount - m.final_amount)}원</b></div>` : ''}
+      ${next && next.grade !== goalGrade ? `<div class="small">다음 ${next.grade}구간까지 <b style="color:#1A73E8">${won(next.min_amount - m.final_amount)}원</b></div>` : ''}
       ${(() => { // 자동 갱신 중이면 월 경과율·월말 예상 실적 표시
         if (!m.live || !m.asof) return '';
         const y = +m.asof.slice(0, 4), mo = +m.asof.slice(5, 7), day = +m.asof.slice(8, 10);
@@ -696,17 +697,23 @@
     }
   }
 
-  // 이번 달 목표(partner_target): 건자재 = 직전 3개월 평균 실적의 차상위 구간, 계약 = 직전 3개월 평균 + 2건
-  // 목표·비교 업체를 기존 설정 그대로 두는 업체: 아이케이디 디자인, 지노아디자인, 리튠디자인
-  const KEEP_AS_IS = ['2373', '23266', '22974'];
+  // 건자재 목표 = 이번 달 현재 실적의 바로 위(차상위) 구간 시작 금액 — 모든 업체, 실적이 갱신되면 목표도 자동으로 바뀜
+  function applyMaterialGoal(d) {
+    const m = d.material.slice().sort((a, b) => b.sort_order - a.sort_order)[0]; if (!m) return;
+    const g = d.grades.filter(x => x.grade === 1 || m.final_amount >= x.min_amount).reduce((a, x) => Math.max(a, x.grade), 1);
+    const up = d.grades.find(x => x.grade === g + 1), top = d.grades.find(x => x.grade === g);
+    m.grade = g; m.target_amount = up ? up.min_amount : top.min_amount;
+    m.basis = up ? `현재 ${g}구간의 차상위 구간` : `최상위 ${g}구간 달성`;
+  }
+  // 계약 목표 = 직전 3개월 평균 + 2건 (partner_target). 아래 업체는 예외
+  const FIXED_CONTRACT = { '2373': 15, '22814': 15 };   // 월 계약 목표 고정: 아이케이디 디자인, 동글디자인
+  const KEEP_AS_IS = ['2373', '23266', '22974'];        // 계약 목표·비교 업체를 기존 설정 그대로: 아이케이디, 지노아, 리튠
   function applyTarget(d, t) {
-    if (!t || KEEP_AS_IS.includes(String(d.info.partner_id))) return;
-    const label = `${+t.month.slice(5, 7)}월`;
-    const m = d.material.find(r => r.month === label), c = d.contract.find(r => r.month === label);
-    if (m && t.material_target != null) { m.target_amount = +t.material_target;
-      m.basis = `직전 3개월(${t.basis_months}) 평균 ${man(+t.material_avg)}원 · ${t.material_avg_grade}구간 → 차상위 구간이 목표`; }
-    if (c && t.contract_target != null) { c.target = t.contract_target;
-      c.basis = `직전 3개월(${t.basis_months}) 평균 ${+(+t.contract_avg).toFixed(1)}건 + 2건`; }
+    const id = String(d.info.partner_id), c = d.contract.slice().sort((a, b) => b.sort_order - a.sort_order)[0];
+    if (!c) return;
+    if (FIXED_CONTRACT[id]) { c.target = FIXED_CONTRACT[id]; return; }
+    if (!t || t.contract_target == null || KEEP_AS_IS.includes(id) || c.month !== `${+t.month.slice(5, 7)}월`) return;
+    c.target = t.contract_target; c.basis = `직전 3개월(${t.basis_months}) 평균 ${+(+t.contract_avg).toFixed(1)}건 + 2건`;
   }
 
   // 비교 업체 = 같은 상권에서 이번 달 건자재 실적 구간이 바로 위인 업체 (그 구간에 업체가 없으면 그다음 위 구간)
@@ -1427,7 +1434,9 @@
         db.from('partner_live').select('*').gte('month', lv[0] ? lv[0].month : '9999-01-01'),
         db.from('partner_rank').select('partner_id,area,national_rank,leader_id,leader_name,leader_national_rank'),
         db.from('partner_info').select('partner_id,name,area')]);
-      if (tg.error) console.warn('partner_target:', tg.error.message); else applyTarget(d, tg.data[0]);
+      if (tg.error) console.warn('partner_target:', tg.error.message);
+      applyTarget(d, tg.error ? null : tg.data[0]);
+      applyMaterialGoal(d);
       const rival = al.error || ar.error || ai.error ? null : pickRival(d, al.data, ar.data, ai.data);
       if (rival) applyLeader(d, lv, rival);
       else if (rk && rk.leader_id) {
