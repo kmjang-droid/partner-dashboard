@@ -165,6 +165,19 @@
   #err{display:none;background:var(--warn-l);color:var(--warn);padding:12px 16px;border-radius:10px;margin-bottom:16px}
   @media (max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g2e{grid-template-columns:1fr}}
   @media (max-width:520px){.g4{grid-template-columns:1fr}.kpi .val{font-size:22px}.ladder div{font-size:0}.ladder div::after{content:attr(data-n);font-size:11px}}
+  /* 상권 내 위치 그래프 */
+  .posleg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin:0 0 14px}
+  .posleg span{display:inline-flex;align-items:center;gap:6px}
+  .poscell{border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px;min-width:0}
+  .poscell h3{font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .poscell svg{display:block;width:100%;height:auto}
+  .poscell .o:hover{fill:#6B7280;fill-opacity:1}
+  .posq{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--gray-l);color:#4B5563}
+  .posq.hi{background:var(--blue-l);color:var(--blue)}
+  .poscmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .poscmp div{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .poscmp span{white-space:nowrap}
+  .poscmp b{color:var(--ink);font-size:14px}
   /* PDF 다운로드 */
   .tabbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-6px 0 18px;border-bottom:1px solid var(--line)}
   .tabbar .tabs{margin:0;border-bottom:0}
@@ -216,6 +229,8 @@
 
   <div id="tab-perf">
   <section class="rankbar" id="rank"></section>
+
+  <section class="card" id="pos" style="margin-top:16px;display:none"></section>
 
   <section class="card live" id="live" style="margin-top:16px;display:none"></section>
 
@@ -749,6 +764,76 @@
           <div class="foot" style="margin-top:6px">직접신청 인입 <b>${directIn}</b>건 → 계약 ${direct}건 (${directIn ? (direct / directIn * 100).toFixed(1) : 0}%)</div>
           <div class="foot" style="margin-top:6px">간편상담 인입 <b>${c.inflow_simple || 0}</b>건 → 계약 ${c.contracts_simple || 0}건</div></div>
       </div>`; })() : ''}`;
+  }
+
+  // ── 상권 내 위치: 직전 3개월 월평균 (partner_position) ──
+  // Y축은 모두 계약수, 빨간 별 = 상권 업체 평균(소속업체 전체로 나눔), 파란 점 = 이 업체, 회색 점 = 같은 상권 다른 업체
+  function renderPos(all, info) {
+    const el = $('pos'), avg3 = v => (v || []).reduce((s, x) => s + +x, 0) / ((v || []).length || 1);
+    const me0 = all.find(r => String(r.partner_id) === String(PARTNER));
+    if (!me0) { el.style.display = 'none'; return; }
+    const KEYS = ['contracts', 'gmv', 'dlv', 'cats', 'quotes'];
+    const rows = all.filter(r => r.area === me0.area).map(r => { const o = { id: String(r.partner_id), name: r.name }; KEYS.forEach(k => o[k] = avg3(r[k])); return o; });
+    const me = rows.find(r => r.id === String(PARTNER)), av = {};
+    KEYS.forEach(k => av[k] = rows.reduce((s, r) => s + r[k], 0) / rows.length);
+    const n1 = v => (Math.round(v * 10) / 10).toLocaleString('ko-KR');
+    const cash = v => v >= 99995000 ? (v / 1e8).toFixed(2) + '억원' : man(v) + '원';
+    const cashT = v => v === 0 ? '0' : v >= 1e8 ? +(v / 1e8).toFixed(1) + '억' : won(v / 1e4) + '만';
+    const DEF = [
+      ['gmv', '건자재 거래액', '원', cash, cashT], ['dlv', '책임배송 매출', '원', cash, cashT],
+      ['cats', '건자재 사용 카테고리', '개', v => n1(v) + '개', n1], ['quotes', '표준견적서 사용수', '건', v => n1(v) + '건', n1]];
+    const ct = v => n1(v) + '건';
+    const scale = (mx, int) => { const raw = mx * 1.06 / (int ? 7 : 5), p = 10 ** Math.floor(Math.log10(raw)), st = (int ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]).map(x => x * p).find(x => x >= raw);
+      const t = []; for (let i = 0; i <= Math.ceil(mx * 1.06 / st - 1e-9); i++) t.push(+(i * st).toPrecision(8)); return t; };
+    const narrow = innerWidth < 700, W = narrow ? 370 : 540, H = narrow ? 330 : 380, L = 50, R = 56, T = 30, B = 52;
+    const star = (x, y, r) => `<polygon points="${[...Array(10)].map((_, i) => { const a = Math.PI * i / 5 - Math.PI / 2, q = i % 2 ? r * .45 : r; return (x + q * Math.cos(a)).toFixed(1) + ',' + (y + q * Math.sin(a)).toFixed(1); }).join(' ')}" fill="#E5293C" stroke="#fff" stroke-width="1.5"/>`;
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const tw = (s, f) => [...s].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? .95 : .6), 0) * f;
+
+    const chart = ([k, title, unit, f, ft]) => {
+      const xt = scale(Math.max(...rows.map(r => r[k]), 1), k === 'cats'), yt = scale(Math.max(...rows.map(r => r.contracts), 1));
+      const X = v => L + v / xt[xt.length - 1] * (W - L - R), Y = v => H - B - v / yt[yt.length - 1] * (H - T - B);
+      const ax = X(av[k]), ay = Y(av.contracts), mx = X(me[k]), my = Y(me.contracts);
+      const others = rows.filter(r => r !== me);
+      let s = '';
+      yt.forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v ? '#E5E7EB' : '#6B7280'}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="#4B5563">${n1(v)}</text>`);
+      xt.forEach(v => s += `<line y1="${T}" y2="${H - B}" x1="${X(v)}" x2="${X(v)}" stroke="${v ? '#EEF0F3' : '#6B7280'}"/><text x="${X(v)}" y="${H - B + 18}" text-anchor="middle" font-size="12" fill="#4B5563">${ft(v)}</text>`);
+      s += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" font-size="13" font-weight="700" fill="#1F2328">${title} (${unit} · 월평균)</text>
+        <text transform="translate(13 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" font-size="13" font-weight="700" fill="#1F2328">계약수 (건 · 월평균)</text>`;
+      others.forEach(r => s += `<circle class="o" cx="${X(r[k])}" cy="${Y(r.contracts)}" r="5.5" fill="#9CA3AF" fill-opacity=".65" stroke="#fff"><title>${esc(r.name)} · 계약 ${ct(r.contracts)} · ${title} ${f(r[k])}</title></circle>`);
+      s += `<g stroke="#E5293C" stroke-width="1.4" stroke-dasharray="5 4"><line x1="${ax}" x2="${ax}" y1="${T}" y2="${H - B}"/><line x1="${L}" x2="${W - R}" y1="${ay}" y2="${ay}"/></g>`;
+      const al = '평균 ' + f(av[k]), aw = tw(al, 12) / 2;
+      s += `<text x="${Math.min(Math.max(ax, L + aw), W - aw - 4)}" y="${T - 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#E5293C">${al}</text>
+        <text x="${W - R + 6}" y="${ay - 2}" font-size="12" font-weight="700" fill="#E5293C">평균</text><text x="${W - R + 6}" y="${ay + 12}" font-size="12" font-weight="700" fill="#E5293C">${ct(av.contracts)}</text>`;
+      s += `<circle cx="${mx}" cy="${my}" r="10" fill="#1A73E8" stroke="#fff" stroke-width="2.5"/>` + star(ax, ay, 10);
+      // 이름표: 별·다른 점·그래프 밖과 가장 덜 겹치는 자리
+      const t1 = me.name, t2 = `계약 ${ct(me.contracts)} · ${f(me[k])}`, bw = Math.max(tw(t1, 13), tw(t2, 12)) + 18, bh = 40;
+      let best = null;
+      [16, 34, 60].forEach(g => [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(([dx, dy]) => {
+        const x = mx + dx * g - (dx < 0 ? bw : dx ? 0 : bw / 2), y = my + dy * g - (dy < 0 ? bh : dy ? 0 : bh / 2);
+        const cx = Math.min(Math.max(x, L + 3), W - R - bw - 3), cy = Math.min(Math.max(y, T + 3), H - B - bh - 3);
+        const hit = (px, py, r) => px > cx - r && px < cx + bw + r && py > cy - r && py < cy + bh + r;
+        const ex = Math.min(Math.max(mx, cx), cx + bw) - mx, ey = Math.min(Math.max(my, cy), cy + bh) - my, len2 = ex * ex + ey * ey || 1;
+        const u = Math.min(Math.max(((ax - mx) * ex + (ay - my) * ey) / len2, 0), 1), dl = Math.hypot(mx + u * ex - ax, my + u * ey - ay);
+        const cost = g / 40 + (dl < 12 && Math.hypot(ax - mx, ay - my) > 14 ? 15 : 0) + (hit(mx, my, 11) ? 60 : 0) + (hit(ax, ay, 11) ? 40 : 0) + others.filter(r => hit(X(r[k]), Y(r.contracts), 6)).length * 4;
+        if (!best || cost < best[0]) best = [cost, cx, cy];
+      }));
+      const [, bx, by] = best, ex = Math.min(Math.max(mx, bx), bx + bw), ey = Math.min(Math.max(my, by), by + bh);
+      s += `<line x1="${mx}" y1="${my}" x2="${ex}" y2="${ey}" stroke="#1A73E8" stroke-width="1.5"/><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="8" fill="#fff" stroke="#1A73E8" stroke-width="1.5"/>
+        <text x="${bx + 9}" y="${by + 17}" font-size="13" font-weight="700" fill="#1A73E8">${esc(t1)}</text><text x="${bx + 9}" y="${by + 33}" font-size="12" font-weight="600" fill="#1F2328">${t2}</text>`;
+      const hy = me.contracts >= av.contracts, hx = me[k] >= av[k];
+      const short = k === 'gmv' ? '거래액' : k === 'dlv' ? '매출' : k === 'cats' ? '카테고리' : '견적서';
+      const q = hy && hx ? `계약·${short} 모두 평균 이상` : hy ? `계약은 평균 이상, ${short} 평균 미만` : hx ? `${short} 평균 이상, 계약은 평균 미만` : `계약·${short} 모두 평균 미만`;
+      const cmp = (nm, m, a, ff) => { const d = m - a; return `<div>${nm}<br><b>${ff(m)}</b> <span class="${d >= 0 ? 'up' : 'down'}">평균보다 ${d >= 0 ? '+' : '−'}${ff(Math.abs(d))}</span></div>`; };
+      return `<div class="poscell"><h3>계약수 × ${title}<span class="posq ${hy && hx ? 'hi' : ''}">${q}</span></h3>
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="계약수와 ${title} 위치 그래프">${s}</svg>
+        <div class="poscmp">${cmp('계약수', me.contracts, av.contracts, ct)}${cmp(title, me[k], av[k], f)}</div></div>`;
+    };
+    el.innerHTML = `<h2>${me0.area.replace(/시$/, '')} 상권 내 위치 · 직전 3개월 월평균 (${me0.months})</h2>
+      <div class="desc">${me0.area} 스탠다드 ${rows.length}개 업체 기준 · 상권 평균 = 업체별 월평균의 평균 · 계약은 검수완료일, 표준견적서는 작성 건수 기준</div>
+      <div class="posleg"><span><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="#1A73E8"/></svg><b>${esc(me.name)}</b></span><span><svg width="20" height="20">${star(10, 10, 9)}</svg><b style="color:#E5293C">상권 평균</b></span><span><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="#9CA3AF" fill-opacity=".65"/></svg>같은 상권 다른 업체</span></div>
+      <div class="grid g2e">${DEF.map(chart).join('')}</div>`;
+    el.style.display = 'block';
   }
 
   // ── 업체 검색: 업체명(부분·초성) 또는 업체번호 → ?partner=업체번호 로 이동 ──
@@ -1306,6 +1391,7 @@
       }
       render(d);
       renderLive(lv);
+      db.from('partner_position').select('*').then(r => { if (r.error) console.warn('partner_position:', r.error.message); else renderPos(r.data, d.info); });
       loadAna(db);
     } catch (e) {
       $('err').style.display = 'block';
