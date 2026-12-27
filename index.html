@@ -122,7 +122,15 @@
   .legend .pace,.legend .pace div{display:block;width:100%}
   .pace{margin-top:10px;padding:10px 12px;background:var(--gray-l);border-radius:10px;font-size:12px;color:var(--sub);line-height:1.8}
   .pace b{color:#1F2328}
-  .search{position:relative;max-width:420px;margin:0 0 18px auto}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px}
+  .areas{display:flex;flex-wrap:wrap;gap:8px}
+  .areas button{border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:12px;padding:10px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .areas button small{font-weight:600;margin-left:5px;opacity:.75}
+  .areas button:hover{border-color:var(--blue)}
+  .areas button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+  .nodata{padding:18px 4px;color:var(--sub);font-size:13px}
+  .search{position:relative;flex:0 1 420px;min-width:260px}
+  @media (max-width:820px){.topbar{flex-direction:column;align-items:stretch}.search{flex:none;min-width:0}}
   .search input{width:100%;box-sizing:border-box;padding:11px 14px 11px 38px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff}
   .search input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px #E8F0FD}
   .search .ico{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--sub);font-size:14px;pointer-events:none}
@@ -184,10 +192,13 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="topbar">
+  <nav class="areas" id="areas" aria-label="상권"></nav>
   <div class="search">
     <span class="ico">🔍</span>
     <input id="q" type="search" autocomplete="off" placeholder="업체명·업체번호·초성 검색 (예: 아이, 2373, ㅇㅇㅋ)">
     <ul id="qlist"></ul>
+  </div>
   </div>
   <div id="err"></div>
   <header>
@@ -298,6 +309,11 @@
       <div id="reMap"></div>
       <div class="relegend" id="reLegend"></div>
       <div class="note" id="reNote"></div>
+    </section>
+    <section class="card" style="margin-top:16px" id="reRegCard" hidden>
+      <h2>업체 계약 지역 · 2026년 전체</h2>
+      <div class="desc" id="reRegDesc"></div>
+      <div class="tablewrap"><table id="reRegTable"></table></div>
     </section>
     <section class="card" style="margin-top:16px">
       <h2>상담·계약 단지 목록</h2>
@@ -446,8 +462,8 @@
         <div class="val">${cTotal}<small>건</small></div>
         <div class="foot">직접상담 ${direct ? direct.count : 0}건 (${pct(direct ? direct.count : 0, cTotal).toFixed(1)}%)</div></div>
       <div class="card kpi"><div class="label">시공사례 방문자</div>
-        <div class="val">${won(t.case_visitors)}<small>명</small></div>
-        <div class="foot">${t.period} · 리뷰 방문자 ${won(t.review_visitors)}명</div>
+        <div class="val">${t ? won(t.case_visitors) + '<small>명</small>' : '-'}</div>
+        <div class="foot">${t ? `${t.period} · 리뷰 방문자 ${won(t.review_visitors)}명` : '조회수 집계 전'}</div>
         ${pt ? `<div class="dline">${pt.month} 대비 ${delta(t.case_visitors, pt.case_visitors, '명')}</div>` : ''}</div>`;
 
     // 건자재 진도율 도넛
@@ -495,7 +511,7 @@
     const ty = H - 24 - (m.target_amount / max) * (H - 44);
     let bars = '';
     mats.forEach((x, i) => {
-      const h = (x.final_amount / max) * (H - 44), xx = 40 + gap + i * (bw + gap), last = i === mats.length - 1;
+      const h = (Math.max(0, x.final_amount) / max) * (H - 44), xx = 40 + gap + i * (bw + gap), last = i === mats.length - 1;
       bars += `<rect x="${xx}" y="${H - 24 - h}" width="${bw}" height="${h}" rx="6" fill="${last ? BLUE : BLUE3}"/>
         <text x="${xx + bw / 2}" y="${H - 28 - h}" text-anchor="middle" font-size="11" font-weight="600" fill="#1F2328">${eok(x.final_amount)} · ${x.grade}구간 ${tierOf(x.grade)}</text>
         <text x="${xx + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="#6B7280">${x.month}</text>`;
@@ -533,18 +549,26 @@
 
     // 조회수
     const p = tr.length > 1 ? tr[tr.length - 2] : null;
-    $('trafficDesc').textContent = `시공어드민 광고 성과(월간) · ${t.month} ${t.period} 집계` + (p ? ` · 비교: ${p.month} ${p.period}` : '');
+    if (!t) { $('trafficDesc').textContent = '시공어드민 광고 성과(월간)'; $('traffic').className = ''; $('traffic').innerHTML = '<div class="nodata">조회수를 아직 넣지 않았어요. 시공어드민에서 확인한 뒤 표시돼요.</div>'; }
+    else { $('trafficDesc').textContent = `시공어드민 광고 성과(월간) · ${t.month} ${t.period} 집계` + (p ? ` · 비교: ${p.month} ${p.period}` : '');
     const tk = [['노출 수', 'impressions'], ['클릭 수', 'clicks'], ['시공사례 방문자', 'case_visitors'], ['리뷰 방문자', 'review_visitors']];
     $('traffic').innerHTML = tk.map(([lab, k]) => `
       <div class="kpi" style="padding:6px 4px"><div class="label">${lab}</div>
         <div class="val" style="font-size:22px">${won(t[k])}<small>명</small></div>
-        ${p ? `<div class="foot">${p.month} ${won(p[k])}명</div><div class="dline">${delta(t[k], p[k], '명')}</div>` : ''}</div>`).join('');
+        ${p ? `<div class="foot">${p.month} ${won(p[k])}명</div><div class="dline">${delta(t[k], p[k], '명')}</div>` : ''}</div>`).join(''); }
 
     // 4대 의무발주 (스탠다드가 아닌 업체는 '건자재 발주 제안'으로 표시)
     const rows = d.mandatory.sort((a, b) => a.sort_order - b.sort_order);
     // 현장 데이터가 없는 업체는 탭을 숨김 · 스탠다드가 아닌 업체는 탭 이름을 '발주 제안'으로
-    $('tabOrder').hidden = !rows.length;
+    $('tabOrder').hidden = !rows.length && info.tier === '일반';
+    $('tabOrder').dataset.empty = rows.length ? '' : '1';
     $('tabOrder').textContent = info.tier === '일반' ? '발주 제안' : '의무발주';
+    if (!rows.length && info.tier !== '일반') {
+      $('mandSummary').innerHTML = ''; $('mandNote').textContent = '';
+      $('mandDesc').textContent = '창호 · 도배 · 욕실 · 바닥 의무발주 이행 점검';
+      $('mand').innerHTML = '<tr><td class="l"><div class="nodata">아직 점검 전이에요. 표준견적서(계약서)를 첨부하면 현장별 의무발주 이행 여부가 표시돼요.</div></td></tr>';
+      return;
+    }
     if (!rows.length && !$('tab-order').hidden) showTab('perf');
     if (info.tier === '일반') { renderSuggest(rows, info); return; }
     const items = [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']];
@@ -733,14 +757,24 @@
   const flat = v => String(v || '').replace(/주식회사|\(주\)|㈜/g, '').replace(/[\s.,()\-·]/g, '').toLowerCase();
   let PARTNERS = [], qIdx = -1;
   function setupSearch(list) {
-    PARTNERS = list.map(p => ({ id: String(p.partner_id), name: String(p.name || '').trim(), area: p.area || '' }))
+    PARTNERS = list.map(p => ({ id: String(p.partner_id), name: String(p.name || '').trim(), area: p.area || '', tier: p.tier || '' }))
       .map(p => Object.assign(p, { f: flat(p.name), c: choOf(flat(p.name)) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     const q = $('q'), ul = $('qlist');
+    // 상위 카테고리(상권) — 누르면 오른쪽 검색칸이 그 상권 스탠다드 업체만 찾음
+    const AREAS = [['성남시', '성남시 상권 스탠다드'], ['수원시', '수원시 상권 스탠다드'], ['', '전체']];
+    const inArea = (p, a) => !a || (p.area === a && p.tier !== '일반');
+    const me = PARTNERS.find(p => p.id === PARTNER);
+    let area = me && AREAS.some(x => x[0] === me.area) && inArea(me, me.area) ? me.area : '';
+    const drawAreas = () => {
+      $('areas').innerHTML = AREAS.map(([a, n]) => `<button type="button" data-a="${a}" class="${a === area ? 'on' : ''}">${n}<small>${PARTNERS.filter(p => inArea(p, a)).length}</small></button>`).join('');
+      q.placeholder = area ? `${area} 업체 검색 (업체명·업체번호·초성)` : '전체 업체 검색 (업체명·업체번호·초성)';
+      $('areas').querySelectorAll('button').forEach(b => b.onclick = () => { area = b.dataset.a; q.value = ''; drawAreas(); q.focus(); draw(); });
+    };
     const find = v => {
-      const k = flat(v); if (!k) return PARTNERS;
+      const k = flat(v), POOL = PARTNERS.filter(p => inArea(p, area)); if (!k) return POOL;
       const isCho = /^[ㄱ-ㅎ]+$/.test(k);
-      return PARTNERS.map(p => {
+      return POOL.map(p => {
         let score = -1;
         if (p.id === k) score = 0; else if (p.id.startsWith(k)) score = 1;
         else if (p.f.startsWith(k)) score = 2; else if (p.f.includes(k)) score = 3;
@@ -751,14 +785,15 @@
     };
     const go = p => { if (p) location.search = '?partner=' + encodeURIComponent(p.id); };
     const draw = () => {
-      const r = find(q.value).slice(0, 30);
+      const r = find(q.value).slice(0, 60);
       qIdx = r.length ? 0 : -1;
       ul.innerHTML = r.length ? r.map((p, i) => `<li data-i="${i}" class="${i === qIdx ? 'on' : ''}${p.id === PARTNER ? ' cur' : ''}"><span>${p.name}</span><small>${p.id}${p.area ? ' · ' + p.area : ''}</small></li>`).join('')
-        : '<div class="none">찾는 업체가 없어요 (대시보드에 등록된 업체만 검색돼요)</div>';
+        : '<div class="none">' + (area ? area + ' 상권에 찾는 업체가 없어요 (다른 상권은 왼쪽에서 바꿔 주세요)' : '찾는 업체가 없어요 (대시보드에 등록된 업체만 검색돼요)') + '</div>';
       ul.style.display = 'block';
       ul.querySelectorAll('li').forEach(li => li.onmousedown = e => { e.preventDefault(); go(r[+li.dataset.i]); });
       ul._r = r;
     };
+    drawAreas();
     q.addEventListener('input', draw);
     q.addEventListener('focus', draw);
     q.addEventListener('blur', () => setTimeout(() => ul.style.display = 'none', 120));
@@ -802,12 +837,25 @@
     }
   }
 
+  // 업체 계약 지역 (26년 계약실적 전체 — 지도에 없는 빌라·서울 현장까지 포함)
+  async function loadReg(db) {
+    const r = await db.from('partner_breakdown').select('*').eq('partner_id', PARTNER).eq('kind', '계약지역').order('sort_order');
+    if (r.error || !r.data.length) return;
+    const rows = r.data.map(x => { const [a, d] = (x.extra || '').split('|'); return { k: x.label, n: x.count, a: +a || 0, d: d || '' }; });
+    const n = rows.reduce((s, x) => s + x.n, 0), a = rows.reduce((s, x) => s + x.a, 0);
+    $('reRegCard').hidden = false;
+    $('reRegDesc').innerHTML = `계약 <b>${won(n)}건</b> · 계약금액 <b>${eok(a)}원</b> · 26년 계약실적 기준(계약신고, 계약실패 제외) · 지도에 없는 빌라·서울 현장도 포함`;
+    $('reRegTable').innerHTML = `<tr><th class="l">지역</th><th>계약</th><th>비중</th><th>계약금액</th><th class="l">동별 계약 건수</th></tr>` +
+      rows.map(x => `<tr><td class="l"><b>${x.k}</b></td><td>${x.n}건</td><td>${pct(x.n, n).toFixed(0)}%</td><td>${x.a ? eok(x.a) + '원' : '-'}</td><td class="l small">${x.d}</td></tr>`).join('');
+  }
+
   async function loadRE() {
     if (RE.loaded) return;
     RE.loaded = true;
     for (let i = 0; i < 100 && !window.__db; i++) await new Promise(r => setTimeout(r, 100));   // 첫 화면 연결을 최대 10초 기다림
     const db = window.__db;
     if (!db) { RE.loaded = false; $('reDesc').textContent = 'Supabase에 연결되면 표시돼요.'; return; }
+    loadReg(db).catch(e => console.warn('계약지역:', e.message));
     try {
       loadCss('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css');
       const [, cx, pr, sm] = await Promise.all([
@@ -1017,45 +1065,51 @@
     return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="leg">${series.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
   }
 
+  const CT_ADMIN = ['2373', '5594', '12831', '22974', '23266'];   // 월별 계약을 사장님센터 숫자로 넣은 업체
   function renderAna(mo, bd) {
     const sum = k => mo.reduce((s, r) => s + (r[k] || 0), 0);
     const info = window.__info || {}, name = info.name || '';
     const cons = sum('consult_total'), ct = sum('contracts'), rej = sum('st_reject'), auto = sum('st_auto'), nomeet = sum('st_nomeet');
     const amt = sum('contract_amount'), gmv = sum('gmv');
+    const hasOut = mo.some(r => r.st_contract != null), hasTr = mo.some(r => r.impressions != null);   // 상담 결과·조회수 자료가 있는지
+    const noOut = '<div class="nodata">상담 결과(상담상태·거절·종료 사유) 자료를 아직 넣지 않았어요. 이 업체 상권의 상담리스트를 추가하면 표시돼요.</div>';
     const ctTarget = ((window.__lastContract || {}).target) || null;
-    $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약·조회수 = 사장님센터 대시보드 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
+    $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약 = ${CT_ADMIN.includes(PARTNER) ? '사장님센터' : '26년 계약실적(검수완료월)'} · 조회수 = 사장님센터 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
     const k = (l, v, s) => `<div class="k"><span>${l}</span><b>${v}</b><span>${s || ''}</span></div>`;
     $('anaKpi').innerHTML =
       k('상담 배분', `${cons}건`, `월평균 ${(cons / mo.length).toFixed(1)}건`) +
       k('계약', `${ct}건`, `월평균 ${(ct / mo.length).toFixed(1)}건 · ${eok(amt)}`) +
       k('상담 → 계약 전환', `${pct(ct, cons).toFixed(1)}%`, `계약 ${ct} / 상담 ${cons}`) +
-      k('상담거절 · 자동종료', `${rej + auto}건`, `전체의 ${pct(rej + auto, cons).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) +
+      (hasOut ? k('상담거절 · 자동종료', `${rej + auto}건`, `전체의 ${pct(rej + auto, cons).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) : k('상담거절 · 자동종료', '-', '상담 결과 자료 추가 전')) +
       k('건자재 거래액', man(gmv) + '원', `월평균 ${man(gmv / mo.length)}원`);
 
     // 유형별 결과 표
     const types = bd.filter(x => x.kind === '유형결과');
     const parse = t => Object.fromEntries((t.extra || '').split('|').filter(Boolean).map(s => { const m = s.trim().match(/^(.*\S)\s+(-?\d+)$/); return m ? [m[1], +m[2]] : [s, 0]; }));
     const cols = ['계약신고', '대면', '미대면종료', '상담거절', '자동종료', '진행 중'];
-    $('anaTypeTbl').innerHTML = types.length ? `<tr><th class="l">유형</th><th>배분</th>${cols.map(c => `<th>${c}</th>`).join('')}<th>계약 전환</th></tr>` +
+    $('anaTypeTbl').innerHTML = !hasOut ? `<tr><th class="l">유형</th><th>배분</th><th>비중</th></tr>` + types.map(t => `<tr><td class="l"><b>${t.label}</b></td><td>${t.count}건</td><td>${pct(t.count, cons).toFixed(0)}%</td></tr>`).join('') : types.length ? `<tr><th class="l">유형</th><th>배분</th>${cols.map(c => `<th>${c}</th>`).join('')}<th>계약 전환</th></tr>` +
       types.map(t => { const p = parse(t); return `<tr><td class="l"><b>${t.label}</b></td><td>${t.count}</td>${cols.map(c => `<td${c === '상담거절' && p[c] ? ' style="color:#E5484D;font-weight:600"' : ''}>${p[c] || 0}<span class="small"> ${t.count ? Math.round((p[c] || 0) / t.count * 100) : 0}%</span></td>`).join('')}<td><b>${t.count ? ((p['계약신고'] || 0) / t.count * 100).toFixed(1) : 0}%</b></td></tr>`; }).join('') : '<tr><td>데이터 없음</td></tr>';
 
     // 인사이트 (데이터로 자동 문장)
     const ins = [];
     const tp = Object.fromEntries(types.map(t => [t.label, Object.assign(parse(t), { n: t.count })]));
     const topType = types.slice().sort((a, b) => b.count - a.count)[0];
+    if (!hasOut && topType) ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, cons).toFixed(0)}%)</b>이 가장 많아요. 6개월 계약은 <b>${ct}건</b>이에요.`);
+    if (hasOut) {
     if (tp['간편상담'] && topType.label !== '간편상담') ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, cons).toFixed(0)}%)</b>이 가장 많아요. 간편상담은 ${tp['간편상담'].n}건 중 계약 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건이에요.`);
     else if (tp['간편상담']) ins.push(`간편상담이 <b>${tp['간편상담'].n}건(${pct(tp['간편상담'].n, cons).toFixed(0)}%)</b>으로 가장 많지만 계약은 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건으로 끝났어요.`);
-    if (tp['직접상담']) ins.push(`고객이 업체를 골라 신청한 <b>직접상담 ${tp['직접상담'].n}건 중 ${tp['직접상담']['상담거절'] || 0}건을 거절</b>했어요 (계약 ${tp['직접상담']['계약신고'] || 0}건).`);
+    if (tp['직접상담'] && tp['직접상담']['상담거절']) ins.push(`고객이 업체를 골라 신청한 <b>직접상담 ${tp['직접상담'].n}건 중 ${tp['직접상담']['상담거절'] || 0}건을 거절</b>했어요 (계약 ${tp['직접상담']['계약신고'] || 0}건).`);
     if (tp['파트너사등록'] && tp['파트너사등록'].n) ins.push(`계약은 주로 <b>파트너사등록(사장님 등록)</b>에서 나와요 — ${tp['파트너사등록'].n}건 중 계약 ${tp['파트너사등록']['계약신고'] || 0}건 (${pct(tp['파트너사등록']['계약신고'] || 0, tp['파트너사등록'].n).toFixed(0)}%).`);
+    }
     const prog = sum('st_progress');
     if (prog / cons > 0.3) ins.unshift(`상담 <b>${prog}건(${pct(prog, cons).toFixed(0)}%)이 아직 '매칭완료'에 머물러 있어요</b> — 상담 상태(대면·견적·계약·종료)가 업데이트되지 않아 실제 진행 상황과 전환율을 알 수 없어요. 상태 업데이트가 먼저 필요해요.`);
-    if (tp['파트너사등록'] && !tp['파트너사등록'].n) ins.push(`파트너사등록(사장님 등록) 상담이 0건이에요 — 직접 받은 고객을 오늘의집에 등록하면 계약·건자재 실적으로 함께 잡혀요.`);
+    if (tp['파트너사등록'] && cons && !tp['파트너사등록'].n) ins.push(`파트너사등록(사장님 등록) 상담이 0건이에요 — 직접 받은 고객을 오늘의집에 등록하면 계약·건자재 실적으로 함께 잡혀요.`);
     const rr = bd.filter(x => x.kind === '거절사유').sort((a, b) => b.count - a.count);
     if (rr.length && rr[0].count >= 5) ins.push(`거절 사유 1·2위는 <b>${rr[0].label} ${rr[0].count}건</b>${rr[1] ? `, <b>${rr[1].label} ${rr[1].count}건</b>` : ''} — 이 사유를 줄이는 것이 상담을 계약으로 바꾸는 첫 단계예요.`);
     const catAll = new Set(); mo.forEach(r => (r.gmv_cats || '').split('\n').forEach(l => { const [c, v] = l.split('|'); if (c && +v > 0) catAll.add(c.trim()); }));
     if (catAll.size && catAll.size <= 1) ins.push(`6개월 건자재 발주가 <b>${[...catAll][0]} 한 카테고리뿐</b>이에요 — 견적서의 욕실자재·바닥재·도배지·타일·시스템 에어컨을 오늘의집으로 발주하면 거래액을 크게 늘릴 수 있어요.`);
     const zero = mo.filter(r => !r.consult_total);
-    if (zero.length) ins.push(`${zero.map(r => r.month).join('·')}은 상담 배분이 0건이에요 (노출 ${zero.map(r => won(r.impressions)).join('·')}) — 광고가 꺼져 있었는지 확인이 필요해요.`);
+    if (zero.length) ins.push(`${zero.map(r => r.month).join('·')}은 상담 배분이 0건이에요${hasTr ? ` (노출 ${zero.map(r => won(r.impressions)).join('·')})` : ''} — 광고가 꺼져 있었는지, 멤버십 시작 전인지 확인이 필요해요.`);
     const last = mo[mo.length - 1], prev = mo[mo.length - 2];
     if (prev && prev.impressions) ins.push(`노출은 ${prev.month} ${won(prev.impressions)} → ${last.month} ${won(last.impressions)}(기준일까지), 시공사례 방문자는 ${won(prev.case_visitors)} → ${won(last.case_visitors)}명이에요.`);
     $('anaInsight').innerHTML = `<ul>${ins.map(s => `<li>${s}</li>`).join('')}</ul>`;
@@ -1066,12 +1120,12 @@
       { h: 250, dots: mo.map(r => r.contracts || 0), dotName: '계약 건수',
         segLabels: { simple: ['#0B2A5B', '#2F6FBF'], direct: ['#fff', BLUE], partner: ['#fff', '#6B6B70'] } });
     // 월별 상담 결과
-    $('anaOutcome').innerHTML = stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
+    $('anaOutcome').innerHTML = !hasOut ? noOut : stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
       [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]], { h: 250 });
     // 사유
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x.count)); return list.map(x => `<div class="hbar"><span>${x.label}</span><div class="t"><i style="width:${x.count / mx * 100}%;background:${col}"></i></div><b>${x.count}</b></div>`).join(''); };
     const sr = bd.filter(x => x.kind === '종료사유').sort((a, b) => b.count - a.count);
-    $('anaReason').innerHTML = `<div class="small" style="margin:4px 0 6px">상담거절 ${rr.reduce((s, x) => s + x.count, 0)}건</div>${hb(rr, ANA_C.reject)}<div class="small" style="margin:16px 0 6px">미대면·대면후 종료 ${sr.reduce((s, x) => s + x.count, 0)}건</div>${hb(sr, ANA_C.nomeet)}`;
+    $('anaReason').innerHTML = !hasOut ? noOut : `<div class="small" style="margin:4px 0 6px">상담거절 ${rr.reduce((s, x) => s + x.count, 0)}건</div>${hb(rr, ANA_C.reject)}<div class="small" style="margin:16px 0 6px">미대면·대면후 종료 ${sr.reduce((s, x) => s + x.count, 0)}건</div>${hb(sr, ANA_C.nomeet)}`;
     const cty = bd.filter(x => x.kind === '계약유형');
     $('anaCtype').innerHTML = cty.length ? hb(cty.map(x => ({ label: x.label, count: x.count })), BLUE) + `<div class="small">${cty.map(x => x.extra ? `${x.label}: ${x.extra}` : '').filter(Boolean).join('<br>')}</div>` : '';
     // 건자재 월별 (카테고리 누적)
@@ -1085,10 +1139,10 @@
     $('anaGmv').innerHTML = stackBars(mo.map(r => { const v = {}; (r.gmv_cats || '').split('\n').forEach(l => { const [c, a] = l.split('|'); if (!c) return; const key = top.includes(c.trim()) ? c.trim() : '기타'; v[key] = (v[key] || 0) + Math.max(0, +a || 0); }); return { label: `${r.month} (${r.cat_count ?? '-'})`, v }; }),
       ck, { fmt: v => Math.round(v / 10000).toLocaleString('ko-KR'), target: gtarget, targetLabel: gtarget ? `목표 ${man(gtarget)}` : '' });
     // 계약
-    $('anaCtDesc').textContent = `계약 성과(사장님센터) · 막대 = 건수 · 아래 = 계약금액${ctTarget ? ` · 점선 = 월 목표 ${ctTarget}건` : ''}`;
+    $('anaCtDesc').textContent = `${CT_ADMIN.includes(PARTNER) ? '계약 성과(사장님센터)' : '26년 계약실적(검수완료월)'} · 막대 = 건수 · 아래 = 계약금액${ctTarget ? ` · 점선 = 월 목표 ${ctTarget}건` : ''}`;
     $('anaCt').innerHTML = stackBars(mo.map(r => ({ label: `${r.month} ${r.contract_amount ? eok(r.contract_amount) : ''}`, v: { c: r.contracts || 0 } })), [['c', '계약 건수', BLUE]],
       { h: 170, target: ctTarget, targetLabel: ctTarget ? `목표 ${ctTarget}건` : '' });
-    $('anaTraffic').innerHTML = lines(mo, [['impressions', '노출 수', BLUE], ['clicks', '클릭 수', '#F5A623'], ['case_visitors', '시공사례 방문자', '#0B3D91']]);
+    $('anaTraffic').innerHTML = !hasTr ? '<div class="nodata">조회수를 아직 넣지 않았어요.</div>' : lines(mo, [['impressions', '노출 수', BLUE], ['clicks', '클릭 수', '#F5A623'], ['case_visitors', '시공사례 방문자', '#0B3D91']]);
   }
 
   // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
@@ -1189,7 +1243,7 @@
     await document.fonts.ready;
     const parts = [await pdfSection('tab-perf', '성과 지표')];
     if (!$('tabAna').hidden) parts.push(await pdfSection('tab-ana', '성과분석'));
-    if (!$('tabOrder').hidden) parts.push(await pdfSection('tab-order', $('tabOrder').textContent));
+    if (!$('tabOrder').hidden && !$('tabOrder').dataset.empty) parts.push(await pdfSection('tab-order', $('tabOrder').textContent));
     const doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
     const total = parts.reduce((s, p) => s + p.pages.length, 0), info = window.__info;
     const K = PDF.SCALE / PDF.MM, px = mm => Math.round(mm * K);   // mm → 캔버스 px
@@ -1231,7 +1285,7 @@
       const { createClient } = supabase;
       const db = createClient(SUPABASE_URL, SUPABASE_KEY);
       window.__db = db;
-      db.from('partner_info').select('partner_id,name,area').then(r => { if (!r.error) setupSearch(r.data); });
+      db.from('partner_info').select('partner_id,name,area,tier').then(r => { if (!r.error) setupSearch(r.data); });
       const by = t => db.from(t).select('*').eq('partner_id', PARTNER);
       const [info, grades, material, contract, consult, traffic, mandatory, rank] = await Promise.all([
         by('partner_info'), db.from('material_grade').select('*'), by('partner_material'),
