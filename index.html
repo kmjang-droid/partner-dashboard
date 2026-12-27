@@ -1150,7 +1150,7 @@
     return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="leg">${series.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
   }
 
-  const CT_ADMIN = ['2373', '5594', '12831', '22974', '23266'];   // 월별 계약을 사장님센터 숫자로 넣은 업체
+  const CT_ADMIN = ['5594', '12831', '22974'];   // 월별 계약을 사장님센터 숫자로 넣은 업체
   function renderAna(mo, bd) {
     const sum = k => mo.reduce((s, r) => s + (r[k] || 0), 0);
     const info = window.__info || {}, name = info.name || '';
