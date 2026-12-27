@@ -414,7 +414,7 @@
     const TIER_COLOR = { '최상위': '#0B3D91', '상위': '#1A73E8', '중상위': '#5B9BF0', '중하위': '#A9C8F7', '하위': '#DCE7FA' };
     const goalGrade = grades.find(g => g.min_amount >= m.target_amount)?.grade ?? 7;
     const next = grades.find(g => g.grade === m.grade + 1);
-    $('matGoalDesc').textContent = `목표 ${man(m.target_amount)}원 이상(${goalGrade}구간) 대비 이번 달 현재 실적`;
+    $('matGoalDesc').textContent = `목표 ${man(m.target_amount)}원 이상(${goalGrade}구간) 대비 이번 달 현재 실적${m.basis ? ' · ' + m.basis : ''}`;
 
     const direct = consult.find(x => x.type === '직접상담');
     // 상권·전국 순위 + 상권 1등 비교
@@ -442,14 +442,15 @@
           ${rk.national_total ? `<div class="foot">${won(rk.national_total)}개 업체 중 · <b style="color:var(--blue)">상위 ${topPct(rk.national_rank, rk.national_total)}%</b></div>${pctBar(rk.national_rank, rk.national_total)}` : ''}
           <div class="foot">건자재 실적 기준</div></div></div>
         ${!rk.leader_name ? '' : `<div class="rk cmp"><div class="label">${rk.leader_label ? `비교 업체 — ${rk.leader_name} (${rk.leader_label})` : `${rk.area} 상권 1등과 비교`}</div>
+          ${rk.rival_note ? `<div class="small" style="margin:4px 0 10px">${rk.rival_note}</div>` : rk.no_rival ? `<div class="small" style="margin:4px 0 10px">${rk.area} 상권에 ${rk.no_rival}구간보다 높은 업체가 없어 기존 비교 업체를 보여드려요</div>` : ''}
           <div class="vs">
             <div class="h">구분</div><div class="h">${rk.leader_name} (${rk.leader_label || '1등'})${rk.leader_live ? ' <span class="badge" style="margin-left:4px">자동</span>' : ''}</div><div class="h">${info.name}</div>
             <div>건자재 실적</div><div>${won(rk.leader_amount)}원</div><div>${won(m.final_amount)}원</div>
             <div>구간 (등급)</div><div>${rk.leader_grade}구간 · ${tierOf(rk.leader_grade)}</div><div>${m.grade}구간 · ${tierOf(m.grade)}</div>
-            <div>전국 순위</div><div>${rk.leader_national_rank}위</div><div>${rk.national_rank}위</div>
+            <div>전국 순위</div><div>${rk.leader_national_rank != null ? rk.leader_national_rank + '위' : '-'}</div><div>${rk.national_rank}위</div>
             <div>건자재 발주카테고리</div><div>${rk.leader_cat_count ?? '-'}개</div><div>${rk.cat_count ?? '-'}개</div>
             <div>책임배송 발주카테고리</div><div>${rk.leader_dlv_cat_count ?? '-'}개</div><div>${rk.dlv_cat_count ?? '-'}개</div>
-            <div class="h">차이</div><div class="gap" style="grid-column:2/4">실적 ${won(gapAmt)}원 · ${rk.leader_grade - m.grade}구간 · 전국 ${rk.national_rank - rk.leader_national_rank}계단 · 카테고리 ${(rk.leader_cat_count||0) - (rk.cat_count||0)}개 · 책임배송 ${(rk.leader_dlv_cat_count||0) - (rk.dlv_cat_count||0)}개</div>
+            <div class="h">차이</div><div class="gap" style="grid-column:2/4">실적 ${won(gapAmt)}원 · ${rk.leader_grade - m.grade}구간 · 전국 ${rk.leader_national_rank != null ? rk.national_rank - rk.leader_national_rank : '-'}계단 · 카테고리 ${(rk.leader_cat_count||0) - (rk.cat_count||0)}개 · 책임배송 ${(rk.leader_dlv_cat_count||0) - (rk.dlv_cat_count||0)}개</div>
           </div>
           ${rk.area_avg_direct != null ? `<div class="avgline">📊 ${rk.area} 노출업체 평균 대비 ${info.name} —
             직접상담 <b>${direct ? direct.count : 0}건</b> vs 평균 ${rk.area_avg_direct}건 (${sgn((direct ? direct.count : 0) - rk.area_avg_direct)}) ·
@@ -546,7 +547,7 @@
         <text x="${xx + cbw / 2}" y="${CH - 30 - h}" text-anchor="middle" font-size="13" font-weight="700" fill="#1F2328">${x.contracts}건</text>
         <text x="${xx + cbw / 2}" y="${CH - 8}" text-anchor="middle" font-size="12" fill="#6B7280">${x.month}</text>`;
     });
-    $('contractDesc').textContent = `월 목표 ${ct.target}건 대비`;
+    $('contractDesc').textContent = `월 목표 ${ct.target}건 대비${ct.basis ? ' · ' + ct.basis : ''}`;
     $('contractChart').innerHTML = `<svg viewBox="0 0 ${CW} ${CH}" width="100%">
       <line x1="36" x2="${CW}" y1="${cty}" y2="${cty}" stroke="${BLUE}" stroke-dasharray="4 4"/>
       <text x="0" y="${cty + 4}" font-size="11" fill="${BLUE}">목표 ${ct.target}</text>${cb}</svg>
@@ -693,6 +694,42 @@
         { sort_order: 2, type: '간편상담', count: c.inflow_simple || 0 },
         { sort_order: 3, type: '파트너사등록', count: c.inflow_partner || 0 }];
     }
+  }
+
+  // 이번 달 목표(partner_target): 건자재 = 직전 3개월 평균 실적의 차상위 구간, 계약 = 직전 3개월 평균 + 2건
+  // 목표·비교 업체를 기존 설정 그대로 두는 업체: 아이케이디 디자인, 지노아디자인, 리튠디자인
+  const KEEP_AS_IS = ['2373', '23266', '22974'];
+  function applyTarget(d, t) {
+    if (!t || KEEP_AS_IS.includes(String(d.info.partner_id))) return;
+    const label = `${+t.month.slice(5, 7)}월`;
+    const m = d.material.find(r => r.month === label), c = d.contract.find(r => r.month === label);
+    if (m && t.material_target != null) { m.target_amount = +t.material_target;
+      m.basis = `직전 3개월(${t.basis_months}) 평균 ${man(+t.material_avg)}원 · ${t.material_avg_grade}구간 → 차상위 구간이 목표`; }
+    if (c && t.contract_target != null) { c.target = t.contract_target;
+      c.basis = `직전 3개월(${t.basis_months}) 평균 ${+(+t.contract_avg).toFixed(1)}건 + 2건`; }
+  }
+
+  // 비교 업체 = 같은 상권에서 이번 달 건자재 실적 구간이 바로 위인 업체 (그 구간에 업체가 없으면 그다음 위 구간)
+  // 같은 구간에 여러 곳이면 실적이 가장 가까운 업체. 자동 갱신 값이 바뀌면 비교 업체도 따라 바뀜
+  function pickRival(d, lives, ranks, infos) {
+    const rk = d.rank, id = String(d.info.partner_id), area = v => String(v || '').replace(/시$/, '');
+    const month = lives.reduce((a, x) => x.month > a ? x.month : a, '');
+    const cur = lives.filter(x => x.month === month && x.material_score != null);
+    const me = cur.find(x => String(x.partner_id) === id);
+    if (!rk || !me || KEEP_AS_IS.includes(id)) return null;
+    const gradeOf = v => d.grades.filter(g => g.grade === 1 || v >= g.min_amount).reduce((a, g) => Math.max(a, g.grade), 1);
+    const known = {};
+    ranks.forEach(r => { if (r.leader_id) known[r.leader_id] = { name: r.leader_name, area: area(r.area), nat: r.leader_national_rank }; });
+    infos.forEach(i => { const r = ranks.find(x => String(x.partner_id) === String(i.partner_id)); known[i.partner_id] = { name: i.name, area: area(i.area), nat: r ? r.national_rank : null }; });
+    const my = gradeOf(me.material_score);
+    const up = cur.filter(x => String(x.partner_id) !== id && known[x.partner_id] && known[x.partner_id].area === area(d.info.area))
+      .map(x => ({ x, g: gradeOf(x.material_score) })).filter(o => o.g > my)
+      .sort((a, b) => a.g - b.g || a.x.material_score - b.x.material_score)[0];
+    if (!up) { rk.no_rival = my; return null; }
+    const k = known[up.x.partner_id];
+    Object.assign(rk, { leader_id: up.x.partner_id, leader_name: k.name, leader_national_rank: k.nat, leader_label: `차상위 ${up.g}구간`, missing_cats: '',
+      rival_note: `${+month.slice(5, 7)}월 건자재 실적 구간 기준 · ${d.info.name} ${my}구간 → ${area(d.info.area)} 상권에서 바로 위 구간(${up.g}구간) 업체 중 실적이 가장 가까운 곳` });
+    return up.x;
   }
 
   // 비교 업체(1등 등)의 자동 갱신 값으로 비교 카드 숫자를 바꿈 (전국 순위는 시트 값 유지)
@@ -1385,7 +1422,15 @@
                   consult: consult.data, traffic: traffic.data, mandatory: mandatory.data, rank: rank.data[0] };
       applyLive(d, lv);
       const rk = d.rank;
-      if (rk && rk.leader_id) {
+      const [tg, al, ar, ai] = await Promise.all([
+        lv[0] ? by('partner_target').eq('month', lv[0].month) : { data: [] },
+        db.from('partner_live').select('*').gte('month', lv[0] ? lv[0].month : '9999-01-01'),
+        db.from('partner_rank').select('partner_id,area,national_rank,leader_id,leader_name,leader_national_rank'),
+        db.from('partner_info').select('partner_id,name,area')]);
+      if (tg.error) console.warn('partner_target:', tg.error.message); else applyTarget(d, tg.data[0]);
+      const rival = al.error || ar.error || ai.error ? null : pickRival(d, al.data, ar.data, ai.data);
+      if (rival) applyLeader(d, lv, rival);
+      else if (rk && rk.leader_id) {
         const ll = await db.from('partner_live').select('*').eq('partner_id', String(rk.leader_id)).order('month', { ascending: false }).limit(1);
         if (ll.error) console.warn('leader live:', ll.error.message); else applyLeader(d, lv, ll.data[0]);
       }
