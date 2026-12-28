@@ -52,8 +52,6 @@
   #stfTbl{min-width:860px}#stfTbl td,#stfCh td,.stf-cat td{font-variant-numeric:tabular-nums}
   #stfTbl tr.p{cursor:pointer}#stfTbl tr.p:hover td,#stfTbl tr.on td{background:var(--blue-l)}
   #stfTbl tr.sum td,#stfCh tr.sum td{font-weight:700;background:var(--bg)}
-  .stf-share{display:flex;height:64px;border-radius:10px;overflow:hidden;margin:6px 0 12px}
-  .stf-share div{padding:10px 12px;font-size:12px;white-space:nowrap;overflow:hidden}.stf-share b{display:block;font-size:17px}
   .g4{grid-template-columns:repeat(4,1fr)}
   .g2{grid-template-columns:1.25fr 1fr}
   .g2e{grid-template-columns:1fr 1fr}
@@ -312,6 +310,7 @@
   <div id="tab-staff" hidden>
     <section class="card"><h2 id="stfTitle">인별성과</h2><div class="desc" id="stfDesc"></div><div class="ana-kpis" id="stfKpi"></div><div class="ana-insight" id="stfInsight"></div></section>
     <section class="card" style="margin-top:16px"><h2>담당자별 종합</h2><div class="desc">행을 누르면 아래에 그 담당자의 상세가 나와요 · 계약률 = 계약 ÷ 배분상담 · <span id="stfNote"></span></div><div class="tablewrap"><table id="stfTbl"></table></div></section>
+    <div id="stfShare"></div>
     <div class="stf-pick" id="stfPick"></div>
     <section class="grid g2e">
       <div class="card"><h2 id="stfChT"></h2><div class="desc">직접상담 = 리스팅 + 포트폴리오 · 금액 비중 = 이 담당자 계약총액 대비</div><div class="tablewrap"><table id="stfCh"></table></div><h2 style="margin-top:20px">배분상담 현재 상태</h2><div id="stfOut"></div></div>
@@ -1317,8 +1316,9 @@
     const mw = v => { v = Math.round(v); const a = Math.floor(v / 10000), b = v % 10000; return a ? `${a}억${b ? ' ' + won(b) + '만' : ''}` : `${won(b)}만`; };   // 만원 단위
     const tot = (p, i) => sum(Object.values(p.ch).map(v => v[i]));
     const add = ps => { const o = { ch: {}, mc: {} }; ps.forEach(p => { ['ch', 'mc'].forEach(k => Object.entries(p[k]).forEach(([c, v]) => { o[k][c] = v.map((x, i) => x + (o[k][c] ? o[k][c][i] : 0)); })); ['ct', 'size', 'out', 'q'].forEach(k => { o[k] = p[k].map((x, i) => x + (o[k] ? o[k][i] : 0)); }); ['qok', 'qc'].forEach(k => { o[k] = (o[k] || 0) + p[k]; }); }); return o; };
+    const mat = D.material && D.material.people ? D.material : null, M = Object.fromEntries((mat ? mat.people : []).map(m => [m.n, m]));   // m: {n, g:결제총액, r:1P 매출, f:최종실적, mo:[12], cats:{분류:금액}} (만원)
     const all = Object.assign(add(D.people), { n: '전체' }), real = D.people.filter(p => !['기타', '미지정'].includes(p.n));
-    const mat = D.material, share = Object.fromEntries((mat ? mat.share : []).map(r => [r[0], r]));
+    if (mat) M['전체'] = mat.all;
     const lbl = p => esc(p.n) + (p.role ? ` <span class="small">${esc(p.role)}</span>` : '');
     const N = tot(all, 0), C = tot(all, 1), A = tot(all, 2), Q = sum(all.q);
     $('stfTitle').textContent = `인별성과 · ${D.year}년`;
@@ -1330,13 +1330,13 @@
     const ins = [`계약 상위 2명은 <b>${top.map(p => `${esc(p.n)} ${tot(p, 1)}건`).join(', ')}</b> — 전체 계약의 ${pct(tot(t2, 1), C).toFixed(0)}%, 계약총액의 ${pct(tot(t2, 2), A).toFixed(0)}%예요.`,
       `배분 50건 이상 담당자 중 계약률은 <b>${esc(hi.n)} ${rate(hi).toFixed(1)}%</b>(${tot(hi, 0)}건 중 ${tot(hi, 1)}건)가 가장 높고, <b>${esc(lo.n)} ${rate(lo).toFixed(1)}%</b>(${tot(lo, 0)}건 중 ${tot(lo, 1)}건)가 가장 낮아요.`,
       `배분상담의 <b>${pct(all.out[3], N).toFixed(0)}%가 미대면종료</b>로 끝났어요. 배분 50건 이상 중 비율이 가장 높은 담당자는 ${(p => `<b>${esc(p.n)} ${pct(p.out[3], tot(p, 0)).toFixed(0)}%</b>`)([...big].sort((a, b) => b.out[3] / tot(b, 0) - a.out[3] / tot(a, 0))[0])}예요.`];
-    if (mat) ins.push(`건자재 최종실적은 <b>${mat.share.slice(0, 2).map(r => `${esc(r[0])} ${mw(r[1])}원(${r[2]}%)`).join(', ')}</b>이에요.`);
+    if (mat) ins.push(`건자재 최종실적은 <b>${[...mat.people].filter(m => m.n !== '미확인').sort((a, b) => b.f - a.f).slice(0, 3).map(m => `${esc(m.n)} ${mw(m.f)}원(${pct(m.f, mat.all.f).toFixed(1)}%)`).join(', ')}</b> 순이에요.`);
     $('stfInsight').innerHTML = `<ul>${ins.map(t => `<li>${t}</li>`).join('')}</ul>`;
 
-    const row = (p, cls) => { const n = tot(p, 0), c = tot(p, 1), a = tot(p, 2), q = sum(p.q), m = share[p.n]; return `<tr class="${cls}" data-n="${esc(p.n)}"><td class="l"><b>${lbl(p)}</b></td><td>${won(n)}</td><td><b>${c}</b></td><td>${c || n >= 20 ? pct(c, n).toFixed(1) + '%' : '-'}</td><td>${a ? mw(a / 1e4) : '-'}</td><td>${c ? mw(a / c / 1e4) : '-'}</td><td>${n ? pct(p.out[3], n).toFixed(0) + '%' : '-'}</td><td>${won(q)}</td><td>${q ? pct(p.qok, q).toFixed(0) + '%' : '-'}</td>${mat ? `<td>${m ? `${mw(m[1])} <span class="small">${m[2]}%</span>` : cls === 'sum' ? mw(mat.total) : '-'}</td>` : ''}</tr>`; };
+    const row = (p, cls) => { const n = tot(p, 0), c = tot(p, 1), a = tot(p, 2), q = sum(p.q), m = M[p.n]; return `<tr class="${cls}" data-n="${esc(p.n)}"><td class="l"><b>${lbl(p)}</b></td><td>${won(n)}</td><td><b>${c}</b></td><td>${c || n >= 20 ? pct(c, n).toFixed(1) + '%' : '-'}</td><td>${a ? mw(a / 1e4) : '-'}</td><td>${c ? mw(a / c / 1e4) : '-'}</td><td>${n ? pct(p.out[3], n).toFixed(0) + '%' : '-'}</td><td>${won(q)}</td><td>${q ? pct(p.qok, q).toFixed(0) + '%' : '-'}</td>${mat ? `<td>${m && m.f ? `${mw(m.f)}${cls === 'sum' ? '' : ` <span class="small">${pct(m.f, mat.all.f).toFixed(1)}%</span>`}` : '-'}</td>` : ''}</tr>`; };
     $('stfTbl').innerHTML = `<tr><th class="l">담당자</th><th>배분상담</th><th>계약</th><th>계약률</th><th>계약총액</th><th>건당 평균</th><th>미대면종료</th><th>견적서</th><th>검수완료</th>${mat ? '<th>건자재 최종실적</th>' : ''}</tr>` + D.people.map(p => row(p, 'p')).join('') + row(all, 'sum');
 
-    $('stfNote').textContent = `계약은 ${D.year}년에 신청된 상담만 포함(이전 해 신청 ${D.old_contracts}건 제외)${mat ? ' · 건자재 - 표시는 담당자별 집계 전' : ''}`;
+    $('stfNote').textContent = `계약은 ${D.year}년에 신청된 상담만 포함(이전 해 신청 ${D.old_contracts}건 제외)${mat ? ` · 건자재는 계약 현장 주소와 맞춘 발주만 담당자에 넣음(미확인 ${mw(M['미확인'].f)}원은 전체에만 포함)` : ''}`;
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x[1])), t = sum(list.map(x => x[1])); return list.map(([l, v]) => `<div class="hbar" style="grid-template-columns:110px 1fr 84px"><span>${l}</span><div class="t"><i style="width:${v / mx * 100}%;background:${col}"></i></div><b>${won(v)} <span class="small" style="font-weight:400">${pct(v, t).toFixed(0)}%</span></b></div>`).join(''); };
     const draw = name => {
       const p = name === '전체' ? all : D.people.find(x => x.n === name), a = tot(p, 2);
@@ -1352,21 +1352,20 @@
       const q = sum(p.q);
       $('stfQD').textContent = `${won(q)}건 · 상담 ${won(p.qc)}건에 작성 · 검수완료 ${won(p.qok)}건(${pct(p.qok, q).toFixed(0)}%)`;
       $('stfQ').innerHTML = stackBars(MON.map((m, i) => ({ label: m, v: { q: p.q[i] } })), [['q', '견적서', BLUE]], { h: 200 });
+      if (!mat) return;
+      const m = M[name];
+      if (!m || !m.f) { $('stfMat').innerHTML = `<section class="card" style="margin-top:16px"><h2>${esc(name)} · 건자재 최종실적</h2><div class="nodata">계약 현장과 이어지는 발주가 없어요.</div></section>`; return; }
+      const cats = Object.entries(m.cats).sort((x, y) => y[1] - x[1]);
+      $('stfMat').innerHTML = `<section class="grid g2e" style="margin-top:16px"><div class="card"><h2>${esc(name)} · 월별 건자재 최종실적</h2><div class="desc">만원 · 결제일 기준 · 최종실적 = ${esc(mat.formula)}${m.mo.some(v => v < 0) ? ' · 환불이 더 많은 달은 0으로 표시' : ''}</div><div class="summary"><div><b>${mw(m.f)}</b>원<br><span class="small">최종실적</span></div><div><b>${mw(m.g)}</b>원<br><span class="small">거래액(GMV)</span></div><div><b>${mw(m.r)}</b>원<br><span class="small">책임배송 매출(1P)</span></div></div>${stackBars(MON.map((l, i) => ({ label: l, v: { v: m.mo[i] } })), [['v', '최종실적', BLUE]], { h: 230, fmt: v => won(Math.round(v)) })}</div>
+        <div class="card"><h2>${esc(name)} · 카테고리별 최종실적</h2><div class="desc">발주 카테고리 ${cats.length}개${name === '전체' ? '' : ' · 회사 내 비중 = 같은 카테고리 회사 실적 대비'}</div><div class="tablewrap"><table class="stf-cat"><tr><th class="l">카테고리</th><th>최종실적</th><th>${name === '전체' ? '비중' : '회사 내 비중'}</th></tr>${cats.map(([c, v]) => `<tr><td class="l"><b>${esc(c)}</b></td><td>${v < 0 ? '-' + mw(-v) : mw(v)}</td><td>${pct(v, name === '전체' ? m.f : mat.all.cats[c]).toFixed(0)}%</td></tr>`).join('')}</table></div></div></section>`;
     };
     $('stfPick').innerHTML = [all, ...D.people].map(p => `<button type="button" data-n="${esc(p.n)}">${esc(p.n)}</button>`).join('');
     $('stfPick').onclick = e => { const b = e.target.closest('button'); if (b) draw(b.dataset.n); };
     $('stfTbl').onclick = e => { const t = e.target.closest('tr.p'); if (t) { draw(t.dataset.n); $('stfPick').scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
     draw('전체');
-
     if (!mat) return;
-    const [m1, m2] = mat.share, col = [['#0B3D91', '#fff'], ['#5B9BF0', '#0B2A5B'], ['#D1D5DB', '#1F2328'], ['#EEF0F3', '#1F2328']];
-    const cat = mat.cats.map(c => `<tr><td class="l"><b>${esc(c[0])}</b></td><td>${c[1] == null ? '없음' : mw(c[1])}</td><td>${c[2] == null ? '없음' : mw(c[2])}</td><td>${c[3]}%</td></tr>`).join('');
-    $('stfMat').innerHTML = `<section class="card" style="margin-top:16px"><h2>건자재 기여도</h2><div class="desc">회사 최종실적 ${mw(mat.total)}원 · 최종실적 = ${esc(mat.formula)} · 결제일 ${esc(mat.asof)}까지 · 미확인 = 계약 현장과 이어지지 않는 발주</div>
-      <div class="stf-share">${mat.share.map((r, i) => `<div style="width:${r[2]}%;background:${col[i][0]};color:${col[i][1]}">${esc(r[0])}<b>${r[2]}% · ${mw(r[1])}</b></div>`).join('')}</div>
-      <div class="small">${[m1, m2].map(r => `${esc(r[0])}: 발주 현장 ${r[3]}곳, 현장당 ${mw(r[1] / r[3])}원, 카테고리 ${r[4]}개`).join(' · ')}</div></section>
-      <section class="grid g2e" style="margin-top:16px"><div class="card"><h2>${esc(m1[0])} · ${esc(m2[0])} 월별 건자재 최종실적</h2><div class="desc">두 사람 합계(만원) · 결제일 기준</div><div id="stfMatMo"></div></div>
-      <div class="card"><h2>카테고리별 최종실적</h2><div class="desc">회사 내 비중 = 두 사람 합계 기준</div><div class="tablewrap"><table class="stf-cat"><tr><th class="l">카테고리</th><th>${esc(m1[0])}</th><th>${esc(m2[0])}</th><th>회사 내 비중</th></tr>${cat}</table></div></div></section>`;
-    $('stfMatMo').innerHTML = stackBars(mat.monthly.map((r, i) => ({ label: `${i + 1}월`, v: { v: r[0] } })), [['v', '두 사람 합계', BLUE]], { h: 300, fmt: v => won(Math.round(v)) }) + `<div class="small" style="margin-top:12px">회사 실적 중 비중<div class="chips">${mat.monthly.map((r, i) => r[0] ? `<span class="chip">${i + 1}월 ${r[1]}%</span>` : '').join('')}</div></div>`;
+    const ms = [...mat.people].sort((a, b) => (a.n === '미확인') - (b.n === '미확인') || b.f - a.f), mx = ms[0].f;
+    $('stfShare').innerHTML = `<section class="card" style="margin-top:16px"><h2>건자재 기여도</h2><div class="desc">회사 최종실적 ${mw(mat.all.f)}원 중 담당자별 비중 · 결제일 ${esc(mat.asof)}까지 · 미확인 = 26년 계약 현장과 이어지지 않는 발주</div>${ms.filter(m => m.f).map(m => `<div class="hbar" style="grid-template-columns:70px 1fr 150px"><span>${esc(m.n)}</span><div class="t"><i style="width:${m.f / mx * 100}%;background:${m.n === '미확인' ? '#B4B9C2' : BLUE}"></i></div><b>${mw(m.f)} <span class="small" style="font-weight:400">${pct(m.f, mat.all.f).toFixed(1)}%</span></b></div>`).join('')}</section>`;
   }
 
   // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
