@@ -46,6 +46,14 @@
   .hbar{display:grid;grid-template-columns:150px 1fr 40px;align-items:center;gap:8px;font-size:13px;margin:6px 0}.hbar .t{height:10px;background:var(--gray-l);border-radius:99px;overflow:hidden}.hbar .t i{display:block;height:100%;border-radius:99px}
   .leg{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--sub);margin-top:6px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
   @media (max-width:900px){.ana-kpis{grid-template-columns:repeat(2,1fr)}}
+  .stf-pick{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}
+  .stf-pick button{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}
+  .stf-pick button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+  #stfTbl{min-width:860px}#stfTbl td,#stfCh td,.stf-cat td{font-variant-numeric:tabular-nums}
+  #stfTbl tr.p{cursor:pointer}#stfTbl tr.p:hover td,#stfTbl tr.on td{background:var(--blue-l)}
+  #stfTbl tr.sum td,#stfCh tr.sum td{font-weight:700;background:var(--bg)}
+  .stf-share{display:flex;height:64px;border-radius:10px;overflow:hidden;margin:6px 0 12px}
+  .stf-share div{padding:10px 12px;font-size:12px;white-space:nowrap;overflow:hidden}.stf-share b{display:block;font-size:17px}
   .g4{grid-template-columns:repeat(4,1fr)}
   .g2{grid-template-columns:1.25fr 1fr}
   .g2e{grid-template-columns:1fr 1fr}
@@ -187,7 +195,7 @@
   .tabs button{white-space:nowrap}
   .pdfbtn{flex:none;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:10px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
   .pdfbtn:disabled{opacity:.6;cursor:default}
-  @media (max-width:520px){.tabbar{flex-wrap:wrap}.pdfbtn{margin-bottom:8px}}
+  @media (max-width:520px){.tabbar{flex-wrap:wrap}.tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}.tabs button{padding:10px 9px}.pdfbtn{margin-bottom:8px}}
   /* PDF용 화면: 휴대폰에서 눌러도 항상 PC 배치로 */
   #pdfHost{position:absolute;left:-20000px;top:0;width:1000px;background:#fff}
   #pdfHost .rankbar{grid-template-columns:1fr 2.8fr}
@@ -226,7 +234,7 @@
   </header>
 
   <div class="tabbar">
-    <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="order" id="tabOrder">의무발주</button><button data-tab="re">부동산 지표</button></nav>
+    <nav class="tabs" id="tabs"><button data-tab="perf" class="on">성과 지표</button><button data-tab="ana" id="tabAna" hidden>성과분석</button><button data-tab="staff" id="tabStaff" hidden>인별성과</button><button data-tab="order" id="tabOrder">의무발주</button><button data-tab="re">부동산 지표</button></nav>
     <span class="btns"><button type="button" id="updBtn" class="pdfbtn updbtn" title="시트의 최신 값으로 다시 계산해요 (1~4분)">↻ 업데이트</button><button type="button" id="pdfBtn" class="pdfbtn">PDF 다운로드</button></span>
   </div>
 
@@ -300,6 +308,21 @@
       <div class="card"><h2>월별 계약 실적</h2><div class="desc" id="anaCtDesc"></div><div id="anaCt"></div><h2 style="margin-top:20px">월별 조회수</h2><div class="desc">노출 · 클릭 · 시공사례 방문자 (사장님센터 광고성과 월간)</div><div id="anaTraffic"></div></div>
     </section>
   </div><!-- /tab-ana -->
+
+  <div id="tab-staff" hidden>
+    <section class="card"><h2 id="stfTitle">인별성과</h2><div class="desc" id="stfDesc"></div><div class="ana-kpis" id="stfKpi"></div><div class="ana-insight" id="stfInsight"></div></section>
+    <section class="card" style="margin-top:16px"><h2>담당자별 종합</h2><div class="desc">행을 누르면 아래에 그 담당자의 상세가 나와요 · 계약률 = 계약 ÷ 배분상담 · <span id="stfNote"></span></div><div class="tablewrap"><table id="stfTbl"></table></div></section>
+    <div class="stf-pick" id="stfPick"></div>
+    <section class="grid g2e">
+      <div class="card"><h2 id="stfChT"></h2><div class="desc">직접상담 = 리스팅 + 포트폴리오 · 금액 비중 = 이 담당자 계약총액 대비</div><div class="tablewrap"><table id="stfCh"></table></div><h2 style="margin-top:20px">배분상담 현재 상태</h2><div id="stfOut"></div></div>
+      <div class="card"><h2 id="stfMoT"></h2><div class="desc">배분 = 상담 신청월 · 계약 = 검수완료월</div><div id="stfMo"></div></div>
+    </section>
+    <section class="grid g2e" style="margin-top:16px">
+      <div class="card"><h2>평형별 계약</h2><div class="desc">상담리스트의 평형 기준</div><div id="stfSize"></div></div>
+      <div class="card"><h2>월별 표준견적서 작성</h2><div class="desc" id="stfQD"></div><div id="stfQ"></div></div>
+    </section>
+    <div id="stfMat"></div>
+  </div><!-- /tab-staff -->
 
   <div id="tab-order" hidden>
   <section class="card">
@@ -1277,10 +1300,79 @@
     $('anaTraffic').innerHTML = !hasTr ? '<div class="nodata">조회수를 아직 넣지 않았어요.</div>' : lines(mo, [['impressions', '노출 수', BLUE], ['clicks', '클릭 수', '#F5A623'], ['case_visitors', '시공사례 방문자', '#0B3D91']]);
   }
 
+  // ── 인별성과 탭 (partner_staff 가 있는 업체만 탭이 보임) ──
+  async function loadStaff(db) {
+    try {
+      const r = await db.from('partner_staff').select('data').eq('partner_id', PARTNER).limit(1);
+      if (r.error || !r.data.length) return;
+      $('tabStaff').hidden = false;
+      renderStaff(r.data[0].data);
+      if (window.__wantStaff) showTab('staff');
+    } catch (e) { console.warn('인별성과:', e.message); }
+  }
+  function renderStaff(D) {
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const CHN = { d: '직접상담', s: '간편상담', p: '파트너사등록', x: '업체추천' }, sum = a => a.reduce((x, y) => x + y, 0);
+    const MON = [...Array(12)].map((_, i) => `${i + 1}월`), SZ = ['25평 이하', '26~30평', '31~35평', '36평 이상', '평형 미기재'];
+    const mw = v => { v = Math.round(v); const a = Math.floor(v / 10000), b = v % 10000; return a ? `${a}억${b ? ' ' + won(b) + '만' : ''}` : `${won(b)}만`; };   // 만원 단위
+    const tot = (p, i) => sum(Object.values(p.ch).map(v => v[i]));
+    const add = ps => { const o = { ch: {}, mc: {} }; ps.forEach(p => { ['ch', 'mc'].forEach(k => Object.entries(p[k]).forEach(([c, v]) => { o[k][c] = v.map((x, i) => x + (o[k][c] ? o[k][c][i] : 0)); })); ['ct', 'size', 'out', 'q'].forEach(k => { o[k] = p[k].map((x, i) => x + (o[k] ? o[k][i] : 0)); }); ['qok', 'qc'].forEach(k => { o[k] = (o[k] || 0) + p[k]; }); }); return o; };
+    const all = Object.assign(add(D.people), { n: '전체' }), real = D.people.filter(p => !['기타', '미지정'].includes(p.n));
+    const mat = D.material, share = Object.fromEntries((mat ? mat.share : []).map(r => [r[0], r]));
+    const lbl = p => esc(p.n) + (p.role ? ` <span class="small">${esc(p.role)}</span>` : '');
+    const N = tot(all, 0), C = tot(all, 1), A = tot(all, 2), Q = sum(all.q);
+    $('stfTitle').textContent = `인별성과 · ${D.year}년`;
+    $('stfDesc').textContent = `${D.year}년 1월 1일 ~ ${+D.asof.slice(5, 7)}월 ${+D.asof.slice(8)}일 · 상담리스트의 담당자 이름 기준 · 자동 갱신되지 않는 집계예요`;
+    const k = (l, v, t) => `<div class="k"><span>${l}</span><b>${v}</b><span>${t}</span></div>`;
+    $('stfKpi').innerHTML = k('담당자', `${real.length}명`, '배분상담 20건 이상') + k('배분상담', `${won(N)}건`, `1인 평균 ${Math.round(sum(real.map(p => tot(p, 0))) / real.length)}건`) + k('계약', `${C}건`, `계약률 ${pct(C, N).toFixed(1)}%`) + k('계약총액', `${eok(A)}`, `건당 평균 ${man(A / C)}원`) + k('표준견적서', `${won(Q)}건`, `검수완료 ${pct(all.qok, Q).toFixed(0)}%`);
+    const rate = p => pct(tot(p, 1), tot(p, 0)), top = real.slice(0, 2), t2 = add(top), big = real.filter(p => tot(p, 0) >= 50);
+    const hi = [...big].sort((a, b) => rate(b) - rate(a))[0], lo = [...big].sort((a, b) => rate(a) - rate(b))[0];
+    const ins = [`계약 상위 2명은 <b>${top.map(p => `${esc(p.n)} ${tot(p, 1)}건`).join(', ')}</b> — 전체 계약의 ${pct(tot(t2, 1), C).toFixed(0)}%, 계약총액의 ${pct(tot(t2, 2), A).toFixed(0)}%예요.`,
+      `배분 50건 이상 담당자 중 계약률은 <b>${esc(hi.n)} ${rate(hi).toFixed(1)}%</b>(${tot(hi, 0)}건 중 ${tot(hi, 1)}건)가 가장 높고, <b>${esc(lo.n)} ${rate(lo).toFixed(1)}%</b>(${tot(lo, 0)}건 중 ${tot(lo, 1)}건)가 가장 낮아요.`,
+      `배분상담의 <b>${pct(all.out[3], N).toFixed(0)}%가 미대면종료</b>로 끝났어요. 배분 50건 이상 중 비율이 가장 높은 담당자는 ${(p => `<b>${esc(p.n)} ${pct(p.out[3], tot(p, 0)).toFixed(0)}%</b>`)([...big].sort((a, b) => b.out[3] / tot(b, 0) - a.out[3] / tot(a, 0))[0])}예요.`];
+    if (mat) ins.push(`건자재 최종실적은 <b>${mat.share.slice(0, 2).map(r => `${esc(r[0])} ${mw(r[1])}원(${r[2]}%)`).join(', ')}</b>이에요.`);
+    $('stfInsight').innerHTML = `<ul>${ins.map(t => `<li>${t}</li>`).join('')}</ul>`;
+
+    const row = (p, cls) => { const n = tot(p, 0), c = tot(p, 1), a = tot(p, 2), q = sum(p.q), m = share[p.n]; return `<tr class="${cls}" data-n="${esc(p.n)}"><td class="l"><b>${lbl(p)}</b></td><td>${won(n)}</td><td><b>${c}</b></td><td>${c || n >= 20 ? pct(c, n).toFixed(1) + '%' : '-'}</td><td>${a ? mw(a / 1e4) : '-'}</td><td>${c ? mw(a / c / 1e4) : '-'}</td><td>${n ? pct(p.out[3], n).toFixed(0) + '%' : '-'}</td><td>${won(q)}</td><td>${q ? pct(p.qok, q).toFixed(0) + '%' : '-'}</td>${mat ? `<td>${m ? `${mw(m[1])} <span class="small">${m[2]}%</span>` : cls === 'sum' ? mw(mat.total) : '-'}</td>` : ''}</tr>`; };
+    $('stfTbl').innerHTML = `<tr><th class="l">담당자</th><th>배분상담</th><th>계약</th><th>계약률</th><th>계약총액</th><th>건당 평균</th><th>미대면종료</th><th>견적서</th><th>검수완료</th>${mat ? '<th>건자재 최종실적</th>' : ''}</tr>` + D.people.map(p => row(p, 'p')).join('') + row(all, 'sum');
+
+    $('stfNote').textContent = `계약은 ${D.year}년에 신청된 상담만 포함(이전 해 신청 ${D.old_contracts}건 제외)${mat ? ' · 건자재 - 표시는 담당자별 집계 전' : ''}`;
+    const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x[1])), t = sum(list.map(x => x[1])); return list.map(([l, v]) => `<div class="hbar" style="grid-template-columns:110px 1fr 84px"><span>${l}</span><div class="t"><i style="width:${v / mx * 100}%;background:${col}"></i></div><b>${won(v)} <span class="small" style="font-weight:400">${pct(v, t).toFixed(0)}%</span></b></div>`).join(''); };
+    const draw = name => {
+      const p = name === '전체' ? all : D.people.find(x => x.n === name), a = tot(p, 2);
+      $('stfPick').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.n === name));
+      $('stfTbl').querySelectorAll('tr.p').forEach(t => t.classList.toggle('on', t.dataset.n === name));
+      $('stfChT').textContent = `${name} · 인입채널별 계약`; $('stfMoT').textContent = `${name} · 월별 배분상담과 계약`;
+      const cr = (l, v, cls) => `<tr class="${cls || ''}"><td class="l"><b>${l}</b></td><td>${won(v[0])}</td><td>${v[1]}</td><td>${v[0] ? pct(v[1], v[0]).toFixed(1) + '%' : '-'}</td><td>${v[2] ? mw(v[2] / 1e4) : '-'}</td><td>${a ? pct(v[2], a).toFixed(0) + '%' : '-'}</td></tr>`;
+      $('stfCh').innerHTML = '<tr><th class="l">인입채널</th><th>배분</th><th>계약</th><th>계약률</th><th>계약금액</th><th>금액 비중</th></tr>' + ['d', 's', 'p', 'x'].filter(c => p.ch[c] && p.ch[c][0]).map(c => cr(CHN[c], p.ch[c])).join('') + cr('합계', [0, 1, 2].map(i => tot(p, i)), 'sum');
+      $('stfOut').innerHTML = hb([['계약신고', p.out[0]], ['대면', p.out[1]], ['진행 중', p.out[2]], ['미대면종료', p.out[3]], ['거절·자동종료', p.out[4] + p.out[5]]], BLUE);
+      $('stfMo').innerHTML = stackBars(MON.map((m, i) => ({ label: m, v: Object.fromEntries(['s', 'd', 'p', 'x'].map(c => [c, p.mc[c] ? p.mc[c][i] : 0])) })), [['s', '간편상담', ANA_C.simple], ['d', '직접상담', ANA_C.direct], ['p', '파트너사등록', ANA_C.partner]].concat(p.mc.x ? [['x', '업체추천', ANA_C.nomeet]] : []), { h: 220 }) + '<h2 style="margin-top:16px">월별 계약</h2>' + stackBars(MON.map((m, i) => ({ label: m, v: { c: p.ct[i] } })), [['c', '계약 건수', ANA_C.contract]], { h: 130 });
+      const sz = SZ.map((l, i) => [l, p.size[i]]).filter((x, i) => i < 4 || x[1]);
+      $('stfSize').innerHTML = tot(p, 1) ? hb(sz, BLUE) : '<div class="nodata">계약이 없어요.</div>';
+      const q = sum(p.q);
+      $('stfQD').textContent = `${won(q)}건 · 상담 ${won(p.qc)}건에 작성 · 검수완료 ${won(p.qok)}건(${pct(p.qok, q).toFixed(0)}%)`;
+      $('stfQ').innerHTML = stackBars(MON.map((m, i) => ({ label: m, v: { q: p.q[i] } })), [['q', '견적서', BLUE]], { h: 200 });
+    };
+    $('stfPick').innerHTML = [all, ...D.people].map(p => `<button type="button" data-n="${esc(p.n)}">${esc(p.n)}</button>`).join('');
+    $('stfPick').onclick = e => { const b = e.target.closest('button'); if (b) draw(b.dataset.n); };
+    $('stfTbl').onclick = e => { const t = e.target.closest('tr.p'); if (t) { draw(t.dataset.n); $('stfPick').scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+    draw('전체');
+
+    if (!mat) return;
+    const [m1, m2] = mat.share, col = [['#0B3D91', '#fff'], ['#5B9BF0', '#0B2A5B'], ['#D1D5DB', '#1F2328'], ['#EEF0F3', '#1F2328']];
+    const cat = mat.cats.map(c => `<tr><td class="l"><b>${esc(c[0])}</b></td><td>${c[1] == null ? '없음' : mw(c[1])}</td><td>${c[2] == null ? '없음' : mw(c[2])}</td><td>${c[3]}%</td></tr>`).join('');
+    $('stfMat').innerHTML = `<section class="card" style="margin-top:16px"><h2>건자재 기여도</h2><div class="desc">회사 최종실적 ${mw(mat.total)}원 · 최종실적 = ${esc(mat.formula)} · 결제일 ${esc(mat.asof)}까지 · 미확인 = 계약 현장과 이어지지 않는 발주</div>
+      <div class="stf-share">${mat.share.map((r, i) => `<div style="width:${r[2]}%;background:${col[i][0]};color:${col[i][1]}">${esc(r[0])}<b>${r[2]}% · ${mw(r[1])}</b></div>`).join('')}</div>
+      <div class="small">${[m1, m2].map(r => `${esc(r[0])}: 발주 현장 ${r[3]}곳, 현장당 ${mw(r[1] / r[3])}원, 카테고리 ${r[4]}개`).join(' · ')}</div></section>
+      <section class="grid g2e" style="margin-top:16px"><div class="card"><h2>${esc(m1[0])} · ${esc(m2[0])} 월별 건자재 최종실적</h2><div class="desc">두 사람 합계(만원) · 결제일 기준</div><div id="stfMatMo"></div></div>
+      <div class="card"><h2>카테고리별 최종실적</h2><div class="desc">회사 내 비중 = 두 사람 합계 기준</div><div class="tablewrap"><table class="stf-cat"><tr><th class="l">카테고리</th><th>${esc(m1[0])}</th><th>${esc(m2[0])}</th><th>회사 내 비중</th></tr>${cat}</table></div></div></section>`;
+    $('stfMatMo').innerHTML = stackBars(mat.monthly.map((r, i) => ({ label: `${i + 1}월`, v: { v: r[0] } })), [['v', '두 사람 합계', BLUE]], { h: 300, fmt: v => won(Math.round(v)) }) + `<div class="small" style="margin-top:12px">회사 실적 중 비중<div class="chips">${mat.monthly.map((r, i) => r[0] ? `<span class="chip">${i + 1}월 ${r[1]}%</span>` : '').join('')}</div></div>`;
+  }
+
   // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
   function showTab(t) {
     $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're'; $('tab-ana').hidden = t !== 'ana'; $('tab-order').hidden = t !== 'order';
+    $('tab-perf').hidden = t !== 'perf'; $('tab-re').hidden = t !== 're'; $('tab-ana').hidden = t !== 'ana'; $('tab-staff').hidden = t !== 'staff'; $('tab-order').hidden = t !== 'order';
     if (t === 're') { loadRE().then(() => RE.map && setTimeout(() => RE.map.invalidateSize(), 50)); }
     history.replaceState(null, '', location.search + (t === 'perf' ? '' : '#' + t));
   }
@@ -1469,6 +1561,7 @@
       renderLive(lv);
       db.from('partner_position').select('*').then(r => { if (r.error) console.warn('partner_position:', r.error.message); else renderPos(r.data, d.info); });
       loadAna(db);
+      loadStaff(db);
     } catch (e) {
       $('err').style.display = 'block';
       $('err').textContent = '데이터를 불러오지 못했어요: ' + e.message + ' (F12 → Console 확인)';
@@ -1538,6 +1631,7 @@
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   if (location.hash === '#re') showTab('re');
   if (location.hash === '#ana') window.__wantAna = true;
+  if (location.hash === '#staff') window.__wantStaff = true;
   if (location.hash === '#order') showTab('order');
   load();
 </script>
