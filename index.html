@@ -128,6 +128,7 @@
   .sms button.navp{font-size:13px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 10px;text-decoration:none}
   .sms button.navp.on{background:#fff;border-color:var(--blue);color:var(--blue);font-weight:700}
   .sms .p{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:8px}
+  .sms .smst{overflow-x:auto} .sms .smst table{width:100%;border-collapse:collapse;min-width:620px} .sms .smst td,.sms .smst th{padding:8px 6px;white-space:nowrap}
   .sms .act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .sms textarea{width:100%;font:inherit;font-size:16px;line-height:1.5;border:1px solid var(--line);border-radius:9px;padding:10px;margin-top:8px;resize:vertical}
   .sms summary{cursor:pointer;font-size:13px;color:var(--blue);font-weight:600;margin-top:8px}
@@ -394,8 +395,11 @@
 
 <script>
   // ▼ Supabase 연결 정보 — 여기 두 줄만 바꾸세요 (anon 또는 publishable 키만! service_role 금지)
-  // 팀원(레비·하이드·우디) 담당 상권 — 상단 인별 메뉴의 PEOPLE 과 같게 유지
-  const isMate = a => ['부천시', '안양시', '서해구', '구로구', '부평구', '과천시', '검단구', '영등포구', '연수구', '동작구', '군포시', '남동구', '관악구', '광명시', '의왕시', '금천구', '미추홀구', '제물포구', '영종구'].includes(a);
+  // 담당자(인별) → 담당 상권. 상권 배분이 바뀌면 여기만 고치면 됨 (2026 O2O Sales Dashboard [Sales 27Y목표] BY·CB열)
+  const PEOPLE = { '펠릭스': ['성남시', '수원시'], '레비': ['부천시', '안양시', '서해구', '구로구', '부평구', '과천시', '검단구'],
+    '하이드': ['영등포구', '연수구', '동작구', '군포시', '남동구', '관악구'], '우디': ['광명시', '의왕시', '금천구', '미추홀구', '제물포구', '영종구'] };
+  const ownerOf = a => Object.keys(PEOPLE).find(k => PEOPLE[k].includes(a));
+  const isMate = a => { const o = ownerOf(a); return !!o && o !== '펠릭스'; };   // 팀원 담당 상권
   const SUPABASE_URL = 'https://xbggvjscwskivtokdhlx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_Jw7JjlEpUxVooBEpIOnoPA__rWupNOn';
 
@@ -718,15 +722,20 @@
         const q = v.split(' — '), t = (/^(✅|⚠️)|^계약 /.test(v) ? q.slice(1).join(' — ') : q[0]).replace(/\s*\([^)]*기재[^)]*\)/g, '').replace(/ · /g, ', ').trim();
         return `- ${n}: ${t || '계약서 기준 품목'}`; });
   }
+  // 팀원 메뉴는 12월 계약 현장 중 1·2월 착공만 보여줌 (펠릭스는 착공 예정 전체)
+  const MATE = { from: '2026-12-01', to: '2026-12-31', months: ['2027-01', '2027-02'], label: '12월 계약 현장 중 1월 · 2월 착공 예정' };
+  const smsMine = () => !SMS.owner || SMS.owner === '펠릭스';
+  const SENDER = { '펠릭스': '장경민 팀장', '레비': '한새롬', '하이드': '천희성', '우디': '박상우' };   // 문자 인사말에 들어가는 이름
+  const smsSender = () => SENDER[SMS.owner || '펠릭스'];
   function smsText(name, list) {
-    return `안녕하세요 ${name}님 오늘의집 상권관리자 장경민 팀장입니다.\n착공 예정 현장의 의무발주 항목을 미리 안내드립니다.\n` +
+    return `안녕하세요 ${name}님 오늘의집 상권관리자 ${smsSender()}입니다.\n착공 예정 현장의 의무발주 항목을 미리 안내드립니다.\n` +
       list.map(x => `\n[${x.r.site} / ${x.at.getMonth() + 1}월 ${x.at.getDate()}일 착공]\n${x.items.join('\n')}\n`).join('') +
       `\n공사일정에 차질 없도록 공기에 맞춘 의무발주 오늘의집으로 발주 요청드립니다. 감사합니다.`;
   }
   // 대표자용: 그 달 착공 예정 현장 전체 + 담당자 + 의무발주 품목. 장문 문자 한도(2,000바이트)에 맞춰 욕실 → 전체 순으로 줄임
   const smsBytes = t => [...t].reduce((n, c) => n + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
   function smsOwnerText(owner, month, list) {
-    const make = lv => `안녕하세요 ${owner ? owner + '님' : '대표님'} 오늘의집 상권관리자 장경민 팀장입니다.\n` +
+    const make = lv => `안녕하세요 ${owner ? owner + '님' : '대표님'} 오늘의집 상권관리자 ${smsSender()}입니다.\n` +
       `${month}월 착공 예정 현장 ${list.length}곳의 담당자와 의무발주 품목을 안내드립니다.\n` +
       list.map((x, i) => {
         const its = lv === 2 ? [x.items.map(t => t.slice(2).split(':')[0]).join(', ')]
@@ -735,7 +744,7 @@
       `\n공사일정에 차질 없도록 공기에 맞춘 의무발주 오늘의집으로 발주 요청드립니다. 감사합니다.`;
     return [0, 1].map(make).find(t => smsBytes(t) <= 1950) || make(2);
   }
-  const SMS = { on: false, open: false, list: null };   // on: 이 기기에 메뉴 표시, open: 문자 화면을 보는 중
+  const SMS = { on: false, open: false, list: null, owner: '', lists: {} };   // on: 이 기기에 메뉴 표시, open: 문자 화면을 보는 중
   let drawAreas = () => {};
   function smsInit() {
     const u = new URLSearchParams(location.search), q = u.get('sms'), hash = location.hash;
@@ -749,29 +758,43 @@
     else { const b = $('tabs').querySelector('button.on'), t = b ? b.dataset.tab : 'perf'; showTab(t); }
     drawAreas();
   }
-  // 모든 업체의 착공 예정 현장을 읽어 화면을 그림
+  const smsMate = y => { const c = String(y.r.contract_date || ''), m = `${y.at.getFullYear()}-${String(y.at.getMonth() + 1).padStart(2, '0')}`; return c >= MATE.from && c <= MATE.to && MATE.months.includes(m); };
+  // 팀원 메뉴: 고른 업체의 착공 예정 현장 표 (현장 · 담당자 · 계약일 · 공사기간 · 품목별 발주 여부)
+  function smsTable(list) {
+    const esc = t => String(t || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const K = [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']], d = document.createElement('div');
+    d.className = 'p smst';
+    d.innerHTML = `<table><tr><th class="l">현장</th><th>담당자</th><th>계약일</th><th>공사기간</th>${K.map(k => `<th>${k[0]}</th>`).join('')}</tr>` + list.map(({ r }) =>
+      `<tr><td class="l site">${esc(r.site)}</td><td>${esc(r.manager) || '미지정'}</td><td class="small">${esc(r.contract_date).slice(5).replace('-', '.')}</td><td class="small">${esc(r.period)}</td>` +
+      K.map(([, k]) => `<td>${r['ord_' + k] ? '<span class="st ok">✅ 발주</span>' : r['req_' + k] == null ? '<span class="st na">확인 전</span>' : r['req_' + k] ? '<span class="st pend">예정</span>' : '<span class="st na">–</span>'}</td>`).join('') + '</tr>').join('') + '</table>';
+    return d;
+  }
+  // 고른 담당자 업체의 착공 예정 현장을 읽어 화면을 그림
   async function loadSms() {
     const box = $('smsBox');
-    if (SMS.list) return renderSms();
     box.textContent = '착공 예정 현장을 불러오는 중이에요…';
     for (let i = 0; i < 100 && !window.__db; i++) await new Promise(r => setTimeout(r, 100));
     try {
       const db = window.__db; if (!db) throw new Error('Supabase에 연결되지 않았어요');
       const p = await db.from('partner_info').select('partner_id,name,area,tier,as_of');
       if (p.error) throw new Error(p.error.message);
-      p.data = p.data.filter(x => !isMate(x.area));   // 문자는 '장경민 팀장' 이름으로 나가므로 팀원 담당 상권은 목록에서 뺌
+      if (!SMS.owner) SMS.owner = ownerOf((p.data.find(x => String(x.partner_id) === PARTNER) || {}).area) || '펠릭스';
+      const who = SMS.owner, own = smsMine();
+      if (SMS.lists[who]) { SMS.list = SMS.lists[who]; return renderSms(); }
+      p.data = p.data.filter(x => own ? !isMate(x.area) : ownerOf(x.area) === who);   // 고른 담당자의 상권만
       const m = await db.from('partner_mandatory').select('*').in('partner_id', p.data.map(x => x.partner_id));
       if (m.error) throw new Error(m.error.message);
       const today = new Date(); today.setHours(0, 0, 0, 0);
       SMS.list = p.data.filter(x => x.tier !== '일반').map(x => ({ id: String(x.partner_id), name: String(x.name || '').trim(), area: x.area || '',
-        list: m.data.filter(r => String(r.partner_id) === String(x.partner_id)).map(r => ({ r, at: smsStart(r, x.as_of), items: smsItems(r) })).filter(y => y.at && y.at >= today && y.items.length) }))
+        list: m.data.filter(r => String(r.partner_id) === String(x.partner_id)).map(r => ({ r, at: smsStart(r, x.as_of), items: smsItems(r) })).filter(y => y.at && y.at >= today && (own ? y.items.length : smsMate(y))) }))
         .filter(x => x.list.length).sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name));
+      SMS.lists[who] = SMS.list; if (SMS.owner !== who) return;
       renderSms();
     } catch (e) { box.textContent = '불러오지 못했어요: ' + e.message; }
   }
   function renderSms() {
     const box = $('smsBox'), nav = SMS.list;
-    if (!nav.length) { box.textContent = '착공 예정 현장이 없어요.'; return; }
+    if (!nav.length) { box.textContent = smsMine() ? '착공 예정 현장이 없어요.' : `${SMS.owner} 담당 업체 중 ${MATE.label}인 현장이 없어요.`; return; }
     const ym = x => `${x.at.getFullYear()}-${String(x.at.getMonth() + 1).padStart(2, '0')}`;
     const months = [...new Set(nav.flatMap(x => x.list.map(ym)))].sort();
     const size = m => nav.reduce((n, x) => n + x.list.filter(y => ym(y) === m).length, 0);
@@ -798,16 +821,19 @@
     };
     const draw = () => {
       const con = smsStore.get(CK) || {}, log = smsStore.get(LK) || {}, by = {};
-      all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at).filter(x => x.r.manager && x.r.manager !== '-').forEach(x => (by[x.r.manager] = by[x.r.manager] || []).push(x));
+      all.filter(x => ym(x) === month && x.items.length).sort((a, b) => a.at - b.at).filter(x => x.r.manager && x.r.manager !== '-').forEach(x => (by[x.r.manager] = by[x.r.manager] || []).push(x));
       box.innerHTML = '';
       box.append(el('h3', '', '📩 의무발주 안내 문자'));
       box.append(el('div', 'small', phone ? '버튼을 누르면 문자 앱이 열려요. 내용을 확인하고 전송을 눌러 주세요.' : 'PC에서는 문구 복사만 돼요. 문자를 보내려면 휴대폰에서 이 화면을 열어 주세요.'));
       const chips = el('div', 'chips');
       months.forEach(m => { const b = el('button', m === month ? 'on' : '', `${+m.slice(5)}월 착공`); b.onclick = () => { month = m; pick(cur.id); msg = ''; draw(); }; chips.append(b); });
+      if (!smsMine()) { const n = nav.reduce((a, x) => a + x.list.length, 0); box.append(el('div', 'small', `${SMS.owner} 담당 · ${MATE.label} · 업체 ${nav.length}곳, 현장 ${n}곳`)); }
       box.append(chips); drawNav(); box.append(el('div', 'who', cur.name));
+      if (!smsMine()) box.append(smsTable(all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at)));
       const owner = Object.keys(con).find(k => /대표$/.test(k));
-      const mine = all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at);
-      const people = [[owner || '대표', mine, true], ...Object.entries(by)];
+      const mine = all.filter(x => ym(x) === month && x.items.length).sort((a, b) => a.at - b.at);
+      const people = mine.length ? [[owner || '대표', mine, true], ...Object.entries(by)] : [];
+      if (!mine.length) box.append(el('div', 'small', '안내할 품목이 없어요 (의무 항목이 모두 발주됐거나 계약서에 견적서가 없는 현장이에요)'));
       people.forEach(([name, list, boss]) => {
         const p = el('div', 'p'), key = month + ':' + name, tel = con[name];
         p.append(el('b', '', name), el('span', 'small', `  ${tel ? mask(tel) : '연락처 없음'}`));
@@ -1100,19 +1126,16 @@
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     const q = $('q'), ul = $('qlist');
     // 상위 카테고리(상권) — 누르면 오른쪽 검색칸이 그 상권 스탠다드 업체만 찾음
-    // 담당자(인별) → 담당 상권. 상권 배분이 바뀌면 여기만 고치면 됨 (2026 O2O Sales Dashboard [Sales 27Y목표] BY·CB열)
-    const PEOPLE = { '펠릭스': ['성남시', '수원시'], '레비': ['부천시', '안양시', '서해구', '구로구', '부평구', '과천시', '검단구'],
-      '하이드': ['영등포구', '연수구', '동작구', '군포시', '남동구', '관악구'], '우디': ['광명시', '의왕시', '금천구', '미추홀구', '제물포구', '영종구'] };
-    const ownerOf = a => Object.keys(PEOPLE).find(k => PEOPLE[k].includes(a));
     const inArea = (p, a) => a ? p.area === a && p.tier !== '일반' : PEOPLE[owner].includes(p.area);
     const me = PARTNERS.find(p => p.id === PARTNER);
     let owner = (me && ownerOf(me.area)) || '펠릭스';
     let area = me && ownerOf(me.area) && inArea(me, me.area) ? me.area : '';
     drawAreas = () => {
+      SMS.owner = owner;
       $('people').innerHTML = Object.keys(PEOPLE).map(o => `<button type="button" data-o="${o}" class="${o === owner ? 'on' : ''}">${o}<small>${PARTNERS.filter(p => PEOPLE[o].includes(p.area) && p.tier !== '일반').length}</small></button>`).join('');
       $('people').querySelectorAll('button').forEach(b => b.onclick = () => { owner = b.dataset.o; area = ''; q.value = ''; if (SMS.open) smsOpen(false); drawAreas(); });
       const cnt = a => PARTNERS.filter(p => inArea(p, a)).length, AREAS = PEOPLE[owner].filter(cnt);   // 스탠다드 업체가 있는 상권만
-      const smsTab = SMS.on && owner === '펠릭스' ? `<button type="button" id="smsTab" class="${SMS.open ? 'on' : ''}">의무발주 안내문자</button>` : '';
+      const smsTab = SMS.on ? `<button type="button" id="smsTab" class="${SMS.open ? 'on' : ''}">의무발주 안내문자</button>` : '';
       $('areas').innerHTML = [...AREAS, ''].map(a => `${a ? '' : smsTab}<button type="button" data-a="${a}" class="${!SMS.open && a === area ? 'on' : ''}">${a || '전체'}<small>${cnt(a)}</small></button>`).join('');
       if (smsTab) $('smsTab').onclick = () => { if (!SMS.open) smsOpen(true); };
       q.placeholder = `${area || owner + ' 담당'} 업체 검색 (업체명·업체번호·초성)`;
