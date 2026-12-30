@@ -702,20 +702,20 @@
         return `- ${n}: ${t || '계약서 기준 품목'}`; });
   }
   function smsText(name, list) {
-    return `안녕하세요 ${name}님\n오늘의집 상권관리자\n장경민 팀장입니다.\n\n착공 예정 현장의 의무발주 항목을 미리 안내드립니다.\n` +
+    return `안녕하세요 ${name}님 오늘의집 상권관리자 장경민 팀장입니다.\n착공 예정 현장의 의무발주 항목을 미리 안내드립니다.\n` +
       list.map(x => `\n[${x.r.site} / ${x.at.getMonth() + 1}월 ${x.at.getDate()}일 착공]\n${x.items.join('\n')}\n`).join('') +
-      `\n공사일정에 차질 없도록\n공기에 맞춘 의무발주\n오늘의집으로 발주 요청드립니다.\n감사합니다.`;
+      `\n공사일정에 차질 없도록 공기에 맞춘 의무발주 오늘의집으로 발주 요청드립니다. 감사합니다.`;
   }
   // 대표자용: 그 달 착공 예정 현장 전체 + 담당자 + 의무발주 품목. 장문 문자 한도(2,000바이트)에 맞춰 욕실 → 전체 순으로 줄임
   const smsBytes = t => [...t].reduce((n, c) => n + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
   function smsOwnerText(owner, month, list) {
-    const make = lv => `안녕하세요 ${owner ? owner + '님' : '대표님'}\n오늘의집 상권관리자\n장경민 팀장입니다.\n\n` +
-      `${month}월 착공 예정 현장 ${list.length}곳의\n담당자와 의무발주 품목을 안내드립니다.\n` +
+    const make = lv => `안녕하세요 ${owner ? owner + '님' : '대표님'} 오늘의집 상권관리자 장경민 팀장입니다.\n` +
+      `${month}월 착공 예정 현장 ${list.length}곳의 담당자와 의무발주 품목을 안내드립니다.\n` +
       list.map((x, i) => {
         const its = lv === 2 ? [x.items.map(t => t.slice(2).split(':')[0]).join(', ')]
           : x.items.map(t => { if (!lv || !t.startsWith('- 욕실: ')) return t; const a = t.slice(6).split(', '); return '- 욕실: ' + a.slice(0, 2).join(', ') + (a.length > 2 ? ' 등' : ''); });
         return `\n${i + 1}) ${x.r.site}\n${x.at.getMonth() + 1}/${x.at.getDate()} 착공, 담당 ${x.r.manager}\n${its.join('\n')}\n`; }).join('') +
-      `\n공사일정에 차질 없도록\n공기에 맞춘 의무발주\n오늘의집으로 발주 요청드립니다.\n감사합니다.`;
+      `\n공사일정에 차질 없도록 공기에 맞춘 의무발주 오늘의집으로 발주 요청드립니다. 감사합니다.`;
     return [0, 1].map(make).find(t => smsBytes(t) <= 1950) || make(2);
   }
   function renderSms(rows, info) {
