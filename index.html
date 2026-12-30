@@ -702,9 +702,21 @@
         return `- ${n}: ${t || '계약서 기준 품목'}`; });
   }
   function smsText(name, list) {
-    return `안녕하세요 ${name}님, 오늘의집 장경민팀장입니다.\n착공 예정 현장의 의무발주 항목을 미리 안내드립니다.\n` +
+    return `안녕하세요 ${name}님\n오늘의집 상권관리자\n장경민 팀장입니다.\n\n착공 예정 현장의 의무발주 항목을 미리 안내드립니다.\n` +
       list.map(x => `\n[${x.r.site} / ${x.at.getMonth() + 1}월 ${x.at.getDate()}일 착공]\n${x.items.join('\n')}\n`).join('') +
-      `\n공사 일정에 차질 없도록 오늘의집으로 발주 부탁드립니다. 이미 발주하셨다면 회신 부탁드려요. 감사합니다.`;
+      `\n공사일정에 차질 없도록\n공기에 맞춘 의무발주\n오늘의집으로 발주 요청드립니다.\n감사합니다.`;
+  }
+  // 대표자용: 그 달 착공 예정 현장 전체 + 담당자 + 의무발주 품목. 장문 문자 한도(2,000바이트)에 맞춰 욕실 → 전체 순으로 줄임
+  const smsBytes = t => [...t].reduce((n, c) => n + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
+  function smsOwnerText(owner, month, list) {
+    const make = lv => `안녕하세요 ${owner ? owner + '님' : '대표님'}\n오늘의집 상권관리자\n장경민 팀장입니다.\n\n` +
+      `${month}월 착공 예정 현장 ${list.length}곳의\n담당자와 의무발주 품목을 안내드립니다.\n` +
+      list.map((x, i) => {
+        const its = lv === 2 ? [x.items.map(t => t.slice(2).split(':')[0]).join(', ')]
+          : x.items.map(t => { if (!lv || !t.startsWith('- 욕실: ')) return t; const a = t.slice(6).split(', '); return '- 욕실: ' + a.slice(0, 2).join(', ') + (a.length > 2 ? ' 등' : ''); });
+        return `\n${i + 1}) ${x.r.site}\n${x.at.getMonth() + 1}/${x.at.getDate()} 착공, 담당 ${x.r.manager}\n${its.join('\n')}\n`; }).join('') +
+      `\n공사일정에 차질 없도록\n공기에 맞춘 의무발주\n오늘의집으로 발주 요청드립니다.\n감사합니다.`;
+    return [0, 1].map(make).find(t => smsBytes(t) <= 1950) || make(2);
   }
   function renderSms(rows, info) {
     const box = $('smsBox'), q = new URLSearchParams(location.search).get('sms');
@@ -729,12 +741,15 @@
       const chips = el('div', 'chips');
       months.forEach(m => { const b = el('button', m === month ? 'on' : '', `${+m.slice(5)}월 착공`); b.onclick = () => { month = m; draw(); }; chips.append(b); });
       box.append(chips);
-      Object.entries(by).forEach(([name, list]) => {
+      const owner = Object.keys(con).find(k => /대표$/.test(k));
+      const mine = all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at);
+      const people = [[owner || '대표', mine, true], ...Object.entries(by)];
+      people.forEach(([name, list, boss]) => {
         const p = el('div', 'p'), key = month + ':' + name, tel = con[name];
         p.append(el('b', '', name), el('span', 'small', `  ${tel ? mask(tel) : '연락처 없음'}`));
-        p.append(el('div', 'small', list.map(x => `${x.r.site} (${x.at.getMonth() + 1}/${x.at.getDate()})`).join(' · ')));
+        p.append(el('div', 'small', boss ? `전체 현장 ${list.length}곳 · 담당자 · 의무발주 품목` : list.map(x => `${x.r.site} (${x.at.getMonth() + 1}/${x.at.getDate()})`).join(' · ')));
         const done = el('div', 'small', log[key] ? `${log[key]} 문자 창을 열었어요` : ''); done.style.color = 'var(--ok)';
-        const ta = el('textarea'); ta.rows = 9; ta.value = smsText(name, list);
+        const ta = el('textarea'); ta.rows = 9; ta.value = boss ? smsOwnerText(owner && owner !== '대표' ? owner : '', +month.slice(5), list) : smsText(name, list);
         const det = el('details'); det.append(el('summary', '', '문구 보기 · 수정'), ta);
         const act = el('div', 'act');
         if (phone && tel) {
@@ -749,12 +764,12 @@
         act.append(cp); p.append(det, act, done); box.append(p);
       });
       const reg = el('details'); reg.open = open || !Object.keys(con).length;
-      const inp = el('textarea'); inp.rows = 5; inp.placeholder = '홍길동 010-0000-0000\n한 줄에 한 명씩 붙여넣기';
+      const inp = el('textarea'); inp.rows = 5; inp.placeholder = '홍길동 010-0000-0000\n홍길순 대표 010-0000-0000\n한 줄에 한 명씩 붙여넣기';
       const row = el('div', 'act'), sv = el('button', 'on', '연락처 저장'), rm = el('button', '', '연락처 모두 삭제');
       sv.onclick = () => {
         const c = smsStore.get(CK) || {}; let n = 0, bad = 0;
-        inp.value.split('\n').map(t => t.trim()).filter(Boolean).forEach(t => { const m = t.match(/^([가-힣A-Za-z]+)[\s,:]+(01[\d\s-]{8,12})$/), v = m && m[2].replace(/\D/g, '');
-          if (v && /^01\d{8,9}$/.test(v)) { c[m[1]] = v; n++; } else bad++; });
+        inp.value.split('\n').map(t => t.trim()).filter(Boolean).forEach(t => { const m = t.match(/^([가-힣A-Za-z]+(?:\s+대표님?)?)[\s,:]+(01[\d\s-]{8,12})$/), v = m && m[2].replace(/\D/g, '');
+          if (v && /^01\d{8,9}$/.test(v)) { const k = m[1].replace(/\s*대표님?$/, ' 대표').trim(); if (/대표$/.test(k)) Object.keys(c).forEach(o => { if (/대표$/.test(o)) delete c[o]; }); c[k] = v; n++; } else bad++; });
         const saved = n && smsStore.set(CK, c);
         msg = saved ? `${n}명 저장했어요${bad ? ` · ${bad}줄은 형식이 맞지 않아 제외` : ''}` : n ? '이 브라우저에는 저장할 수 없어요. 시크릿 모드를 끄고 다시 해 주세요' : '이름과 번호를 확인해 주세요';
         open = !saved || !!bad; draw();
