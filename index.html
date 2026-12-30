@@ -394,6 +394,8 @@
 
 <script>
   // ▼ Supabase 연결 정보 — 여기 두 줄만 바꾸세요 (anon 또는 publishable 키만! service_role 금지)
+  // 팀원(레비·하이드·우디) 담당 상권 — 상단 인별 메뉴의 PEOPLE 과 같게 유지
+  const isMate = a => ['부천시', '안양시', '서해구', '구로구', '부평구', '과천시', '검단구', '영등포구', '연수구', '동작구', '군포시', '남동구', '관악구', '광명시', '의왕시', '금천구', '미추홀구', '제물포구', '영종구'].includes(a);
   const SUPABASE_URL = 'https://xbggvjscwskivtokdhlx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_Jw7JjlEpUxVooBEpIOnoPA__rWupNOn';
 
@@ -631,7 +633,7 @@
     };
     const basis = MAND_BASIS[info.partner_id] || (['2373', '5594', '22974', '23266'].includes(info.partner_id)
       ? { contracts: '전월 계약신고 현장', orders: '11·12월', group: '11~12월 종료·진행 현장', date: '' }
-      : { contracts: '11월 이후 종료 · 공사 중 · 착공 예정 현장', orders: '6~12월 누적', group: '11월 이후 종료 현장', date: '2026-12-30' });
+      : { contracts: '11월 이후 종료 · 공사 중 · 착공 예정 현장', orders: isMate(info.area) ? '4~12월 누적' : '6~12월 누적', group: '11월 이후 종료 현장', date: isMate(info.area) ? '2026-12-31' : '2026-12-30' });
     window.__mandDate = basis.date;
     // 4대 의무발주 (스탠다드가 아닌 업체는 '건자재 발주 제안'으로 표시)
     const rows = d.mandatory.sort((a, b) => a.sort_order - b.sort_order);
@@ -642,7 +644,7 @@
     if (!rows.length && info.tier !== '일반') {
       $('mandSummary').innerHTML = ''; $('mandNote').textContent = '';
       $('mandDesc').textContent = '창호 · 도배 · 욕실 · 바닥 의무발주 이행 점검';
-      $('mand').innerHTML = '<tr><td class="l"><div class="nodata">아직 점검 전이에요. 표준견적서(계약서)를 첨부하면 현장별 의무발주 이행 여부가 표시돼요.</div></td></tr>';
+      $('mand').innerHTML = '<tr><td class="l"><div class="nodata">' + (isMate(info.area) ? '점검할 현장이 없어요. 11월 이후 종료 · 공사 중 · 착공 예정인 현장 중 계약서에 의무 품목(◆)이 있는 현장이 없어요. (2026-12-31 조회)' : '아직 점검 전이에요. 표준견적서(계약서)를 첨부하면 현장별 의무발주 이행 여부가 표시돼요.') + '</div></td></tr>';
       return;
     }
     if (!rows.length && !$('tab-order').hidden) showTab('perf');
@@ -755,8 +757,11 @@
     for (let i = 0; i < 100 && !window.__db; i++) await new Promise(r => setTimeout(r, 100));
     try {
       const db = window.__db; if (!db) throw new Error('Supabase에 연결되지 않았어요');
-      const [m, p] = await Promise.all([db.from('partner_mandatory').select('*'), db.from('partner_info').select('partner_id,name,area,tier,as_of')]);
-      if (m.error || p.error) throw new Error((m.error || p.error).message);
+      const p = await db.from('partner_info').select('partner_id,name,area,tier,as_of');
+      if (p.error) throw new Error(p.error.message);
+      p.data = p.data.filter(x => !isMate(x.area));   // 문자는 '장경민 팀장' 이름으로 나가므로 팀원 담당 상권은 목록에서 뺌
+      const m = await db.from('partner_mandatory').select('*').in('partner_id', p.data.map(x => x.partner_id));
+      if (m.error) throw new Error(m.error.message);
       const today = new Date(); today.setHours(0, 0, 0, 0);
       SMS.list = p.data.filter(x => x.tier !== '일반').map(x => ({ id: String(x.partner_id), name: String(x.name || '').trim(), area: x.area || '',
         list: m.data.filter(r => String(r.partner_id) === String(x.partner_id)).map(r => ({ r, at: smsStart(r, x.as_of), items: smsItems(r) })).filter(y => y.at && y.at >= today && y.items.length) }))
