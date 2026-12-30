@@ -1331,7 +1331,7 @@
     $('stfTitle').textContent = `인별성과 · ${D.year}년`;
     $('stfDesc').textContent = `${D.year}년 1월 1일 ~ ${+D.asof.slice(5, 7)}월 ${+D.asof.slice(8)}일 · 상담리스트의 담당자 이름 기준 · 자동 갱신되지 않는 집계예요`;
     const k = (l, v, t) => `<div class="k"><span>${l}</span><b>${v}</b><span>${t}</span></div>`;
-    $('stfKpi').innerHTML = k('담당자', `${real.length}명`, '배분상담 20건 이상') + k('배분상담', `${won(N)}건`, `1인 평균 ${Math.round(sum(real.map(p => tot(p, 0))) / real.length)}건`) + k('계약', `${C}건`, `계약률 ${pct(C, N).toFixed(1)}%`) + k('계약총액', `${eok(A)}`, `건당 평균 ${man(A / C)}원`) + k('표준견적서', `${won(Q)}건`, `검수완료 ${pct(all.qok, Q).toFixed(0)}%`);
+    $('stfKpi').innerHTML = k('담당자', `${real.length}명`, '담당자 전원 (기타 제외)') + k('배분상담', `${won(N)}건`, `1인 평균 ${Math.round(sum(real.map(p => tot(p, 0))) / real.length)}건`) + k('계약', `${C}건`, `계약률 ${pct(C, N).toFixed(1)}%`) + k('계약총액', `${eok(A)}`, `건당 평균 ${man(A / C)}원`) + k('표준견적서', `${won(Q)}건`, `검수완료 ${pct(all.qok, Q).toFixed(0)}%`);
     const rate = p => pct(tot(p, 1), tot(p, 0)), top = real.slice(0, 2), t2 = add(top), big = real.filter(p => tot(p, 0) >= 50);
     const hi = [...big].sort((a, b) => rate(b) - rate(a))[0], lo = [...big].sort((a, b) => rate(a) - rate(b))[0];
     const ins = [`계약 상위 2명은 <b>${top.map(p => `${esc(p.n)} ${tot(p, 1)}건`).join(', ')}</b> — 전체 계약의 ${pct(tot(t2, 1), C).toFixed(0)}%, 계약총액의 ${pct(tot(t2, 2), A).toFixed(0)}%예요.`,
