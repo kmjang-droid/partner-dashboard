@@ -121,6 +121,8 @@
   .sms .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
   .sms button,.sms a.btn{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:9px 12px;cursor:pointer;text-decoration:none;display:inline-block}
   .sms button.on,.sms a.btn{background:var(--blue);border-color:var(--blue);color:#fff}
+  .sms a.navp{font-size:13px;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:8px 10px;text-decoration:none}
+  .sms a.navp.on{border-color:var(--blue);color:var(--blue);font-weight:700}
   .sms .p{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:8px}
   .sms .act{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .sms textarea{width:100%;font:inherit;font-size:16px;line-height:1.5;border:1px solid var(--line);border-radius:9px;padding:10px;margin-top:8px;resize:vertical}
@@ -615,7 +617,9 @@
       '22814': { contracts: '10~12월 계약신고 현장', orders: '1~12월 누적', group: '10~12월 종료·진행 현장', date: '2026-12-29' },
       '24597': { contracts: '8~11월 계약신고 현장', orders: '8~12월 누적', group: '8~11월 계약 · 종료 현장', date: '2026-12-30' }
     };
-    const basis = MAND_BASIS[info.partner_id] || { contracts: '전월 계약신고 현장', orders: '11·12월', group: '11~12월 종료·진행 현장', date: '' };
+    const basis = MAND_BASIS[info.partner_id] || (['2373', '5594', '22974', '23266'].includes(info.partner_id)
+      ? { contracts: '전월 계약신고 현장', orders: '11·12월', group: '11~12월 종료·진행 현장', date: '' }
+      : { contracts: '11월 이후 종료 · 공사 중 · 착공 예정 현장', orders: '6~12월 누적', group: '11월 이후 종료 현장', date: '2026-12-30' });
     window.__mandDate = basis.date;
     // 4대 의무발주 (스탠다드가 아닌 업체는 '건자재 발주 제안'으로 표시)
     const rows = d.mandatory.sort((a, b) => a.sort_order - b.sort_order);
@@ -714,7 +718,7 @@
       list.map((x, i) => {
         const its = lv === 2 ? [x.items.map(t => t.slice(2).split(':')[0]).join(', ')]
           : x.items.map(t => { if (!lv || !t.startsWith('- 욕실: ')) return t; const a = t.slice(6).split(', '); return '- 욕실: ' + a.slice(0, 2).join(', ') + (a.length > 2 ? ' 등' : ''); });
-        return `\n${i + 1}) ${x.r.site}\n${x.at.getMonth() + 1}/${x.at.getDate()} 착공, 담당 ${x.r.manager}\n${its.join('\n')}\n`; }).join('') +
+        return `\n${i + 1}) ${x.r.site}\n${x.at.getMonth() + 1}/${x.at.getDate()} 착공, 담당 ${x.r.manager || '미지정'}\n${its.join('\n')}\n`; }).join('') +
       `\n공사일정에 차질 없도록 공기에 맞춘 의무발주 오늘의집으로 발주 요청드립니다. 감사합니다.`;
     return [0, 1].map(make).find(t => smsBytes(t) <= 1950) || make(2);
   }
@@ -722,7 +726,7 @@
     const box = $('smsBox'), q = new URLSearchParams(location.search).get('sms');
     if (q === '1') smsStore.set('smsOn', 1); if (q === '0') smsStore.set('smsOn', null);
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const all = rows.map(r => ({ r, at: smsStart(r, info.as_of), items: smsItems(r) })).filter(x => x.at && x.at >= today && x.items.length && x.r.manager);
+    const all = rows.map(r => ({ r, at: smsStart(r, info.as_of), items: smsItems(r) })).filter(x => x.at && x.at >= today && x.items.length);
     box.hidden = !(q === '1' || (q !== '0' && smsStore.get('smsOn'))) || !all.length;
     if (box.hidden) { box.innerHTML = ''; return; }
     const CK = 'smsContacts:' + info.partner_id, LK = 'smsLog:' + info.partner_id;
@@ -732,15 +736,43 @@
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const mask = t => t.replace(/^(\d{3})\d+(\d{4})$/, '$1-****-$2');
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), phone = ios || /Android/.test(navigator.userAgent);
+    // 착공 예정 현장이 있는 업체로 바로 이동
+    let nav = null;
+    const loadNav = async () => {
+      const db = window.__db; if (!db) return;
+      const [m, p] = await Promise.all([db.from('partner_mandatory').select('*'), db.from('partner_info').select('partner_id,name,area,tier')]);
+      if (m.error || p.error) return;
+      const cnt = {};
+      m.data.forEach(r => { const at = smsStart(r, info.as_of); if (at && at >= today && smsItems(r).length) (cnt[r.partner_id] = cnt[r.partner_id] || []).push({ r, at }); });
+      nav = p.data.filter(x => x.tier !== '일반' && cnt[x.partner_id]).map(x => ({ id: String(x.partner_id), name: x.name, area: x.area || '', list: cnt[x.partner_id] })).sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name));
+      draw();
+    };
+    const drawNav = () => {
+      if (!nav || !nav.length) return;
+      const d = el('details'); d.open = navOpen; d.ontoggle = () => { navOpen = d.open; };
+      d.append(el('summary', '', `다른 업체로 이동 (${nav.length}곳)`));
+      [...new Set(nav.map(x => x.area))].forEach(area => {
+        d.append(el('div', 'small', area)); const c = el('div', 'chips');
+        nav.filter(x => x.area === area).forEach(x => {
+          const here = x.list.filter(y => ym(y) === month), who = [...new Set(here.map(y => y.r.manager).filter(v => v && v !== '-'))], log = smsStore.get('smsLog:' + x.id) || {};
+          const sent = who.filter(v => log[month + ':' + v]).length;
+          const a = el('a', '', `${x.name.trim()} ${here.length}곳${who.length && sent ? ` · ${sent}/${who.length}명` : ''}`);
+          a.href = `?partner=${x.id}&sms=1#order`; a.className = 'navp' + (x.id === String(info.partner_id) ? ' on' : ''); if (here.length) c.append(a);
+        });
+        d.append(c);
+      });
+      box.append(d);
+    };
+    let navOpen = false;
     const draw = () => {
       const con = smsStore.get(CK) || {}, log = smsStore.get(LK) || {}, by = {};
-      all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at).forEach(x => (by[x.r.manager] = by[x.r.manager] || []).push(x));
+      all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at).filter(x => x.r.manager && x.r.manager !== '-').forEach(x => (by[x.r.manager] = by[x.r.manager] || []).push(x));
       box.innerHTML = '';
       box.append(el('h3', '', '📩 의무발주 안내 문자'));
       box.append(el('div', 'small', phone ? '버튼을 누르면 문자 앱이 열려요. 내용을 확인하고 전송을 눌러 주세요.' : 'PC에서는 문구 복사만 돼요. 문자를 보내려면 휴대폰에서 이 화면을 열어 주세요.'));
       const chips = el('div', 'chips');
       months.forEach(m => { const b = el('button', m === month ? 'on' : '', `${+m.slice(5)}월 착공`); b.onclick = () => { month = m; draw(); }; chips.append(b); });
-      box.append(chips);
+      box.append(chips); drawNav();
       const owner = Object.keys(con).find(k => /대표$/.test(k));
       const mine = all.filter(x => ym(x) === month).sort((a, b) => a.at - b.at);
       const people = [[owner || '대표', mine, true], ...Object.entries(by)];
@@ -764,14 +796,14 @@
         act.append(cp); p.append(det, act, done); box.append(p);
       });
       const reg = el('details'); reg.open = open || !Object.keys(con).length;
-      const inp = el('textarea'); inp.rows = 5; inp.placeholder = '홍길동 010-0000-0000\n홍길순 대표 010-0000-0000\n한 줄에 한 명씩 붙여넣기';
+      const inp = el('textarea'); inp.rows = 5; inp.placeholder = '19188 홍길동 010-0000-0000 (앞 숫자는 업체번호, 없으면 이 업체)\n홍길동 010-0000-0000\n홍길순 대표 010-0000-0000\n한 줄에 한 명씩 붙여넣기';
       const row = el('div', 'act'), sv = el('button', 'on', '연락처 저장'), rm = el('button', '', '연락처 모두 삭제');
       sv.onclick = () => {
-        const c = smsStore.get(CK) || {}; let n = 0, bad = 0;
-        inp.value.split('\n').map(t => t.trim()).filter(Boolean).forEach(t => { const m = t.match(/^([가-힣A-Za-z]+(?:\s+대표님?)?)[\s,:]+(01[\d\s-]{8,12})$/), v = m && m[2].replace(/\D/g, '');
+        const book = {}, of = p => book[p] = book[p] || smsStore.get('smsContacts:' + p) || {}; let n = 0, bad = 0;
+        inp.value.split('\n').map(t => t.trim()).filter(Boolean).forEach(t => { const pm = t.match(/^(\d{3,6})[\s,]+(?=[가-힣A-Za-z])/), c = of(pm ? pm[1] : String(info.partner_id)); if (pm) t = t.slice(pm[0].length); const m = t.match(/^([가-힣A-Za-z]+(?:\s+대표님?)?)[\s,:]+(01[\d\s-]{8,12})$/), v = m && m[2].replace(/\D/g, '');
           if (v && /^01\d{8,9}$/.test(v)) { const k = m[1].replace(/\s*대표님?$/, ' 대표').trim(); if (/대표$/.test(k)) Object.keys(c).forEach(o => { if (/대표$/.test(o)) delete c[o]; }); c[k] = v; n++; } else bad++; });
-        const saved = n && smsStore.set(CK, c);
-        msg = saved ? `${n}명 저장했어요${bad ? ` · ${bad}줄은 형식이 맞지 않아 제외` : ''}` : n ? '이 브라우저에는 저장할 수 없어요. 시크릿 모드를 끄고 다시 해 주세요' : '이름과 번호를 확인해 주세요';
+        const saved = n && Object.entries(book).every(([p, c]) => smsStore.set('smsContacts:' + p, c));
+        msg = saved ? `${Object.keys(book).length > 1 ? '업체 ' + Object.keys(book).filter(p => Object.keys(book[p]).length).length + '곳 ' : ''}${n}명 저장했어요${bad ? ` · ${bad}줄은 형식이 맞지 않아 제외` : ''}` : n ? '이 브라우저에는 저장할 수 없어요. 시크릿 모드를 끄고 다시 해 주세요' : '이름과 번호를 확인해 주세요';
         open = !saved || !!bad; draw();
       };
       rm.onclick = () => { if (rm.dataset.sure) { smsStore.set(CK, null); msg = '모두 삭제했어요'; draw(); } else { rm.dataset.sure = 1; rm.textContent = '한 번 더 누르면 삭제돼요'; } };
@@ -779,7 +811,7 @@
       reg.append(el('summary', '', `연락처 등록 (${Object.keys(con).length}명)`), inp, row, el('div', 'small', '연락처는 이 휴대폰의 브라우저에만 저장돼요.'));
       box.append(reg); if (msg) { const m = el('div', 'small', msg); m.style.fontWeight = 700; box.append(m); }
     };
-    draw();
+    draw(); loadNav();
   }
 
   function topPct(rank, total) { return (rank / total * 100).toFixed(1); }
