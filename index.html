@@ -1344,18 +1344,21 @@
     const mat = D.material && D.material.people ? D.material : null, M = Object.fromEntries((mat ? mat.people : []).map(m => [m.n, m]));   // m: {n, g:결제총액, r:1P 매출, f:최종실적, mo:[12], cats:{분류:금액}} (만원)
     const all = Object.assign(add(D.people), { n: '전체' }), real = D.people.filter(p => !['기타', '미지정'].includes(p.n));
     if (mat) M['전체'] = mat.all;
-    const lbl = p => esc(p.n) + (p.role ? ` <span class="small">${esc(p.role)}</span>` : '');
+    // 재직 표기: D.staff = { ceo, current:[이름], asof } 가 있으면 대표는 '이름 대표', 현재 근무자가 아니면 '이름(퇴사)'
+    const SF = D.staff, left = n => !!SF && !['전체', '기타', '미지정', '미확인'].includes(n) && !SF.current.includes(n);
+    const nm = n => esc(n) + (SF && n === SF.ceo ? ' 대표' : left(n) ? '(퇴사)' : '');
+    const lbl = p => nm(p.n) + (p.role ? ` <span class="small">${esc(p.role)}</span>` : '');
     const N = tot(all, 0), C = tot(all, 1), A = tot(all, 2), Q = sum(all.q);
     $('stfTitle').textContent = `인별성과 · ${D.year}년`;
-    $('stfDesc').textContent = `${D.year}년 1월 1일 ~ ${+D.asof.slice(5, 7)}월 ${+D.asof.slice(8)}일 · 상담리스트의 담당자 이름 기준 · 자동 갱신되지 않는 집계예요`;
+    $('stfDesc').textContent = `${D.year}년 1월 1일 ~ ${+D.asof.slice(5, 7)}월 ${+D.asof.slice(8)}일 · 상담리스트의 담당자 이름 기준 · 자동 갱신되지 않는 집계예요${SF ? ` · 재직 여부는 시공어드민 직원 관리 ${SF.asof} 기준` : ''}`;
     const k = (l, v, t) => `<div class="k"><span>${l}</span><b>${v}</b><span>${t}</span></div>`;
-    $('stfKpi').innerHTML = k('담당자', `${real.length}명`, '담당자 전원 (기타 제외)') + k('배분상담', `${won(N)}건`, `1인 평균 ${Math.round(sum(real.map(p => tot(p, 0))) / real.length)}건`) + k('계약', `${C}건`, `계약률 ${pct(C, N).toFixed(1)}%`) + k('계약총액', `${eok(A)}`, `건당 평균 ${man(A / C)}원`) + k('표준견적서', `${won(Q)}건`, `검수완료 ${pct(all.qok, Q).toFixed(0)}%`);
+    $('stfKpi').innerHTML = k('담당자', `${real.length}명`, SF ? `현재 근무 ${real.filter(p => !left(p.n)).length}명 · 퇴사 ${real.filter(p => left(p.n)).length}명` : '담당자 전원 (기타 제외)') + k('배분상담', `${won(N)}건`, `1인 평균 ${Math.round(sum(real.map(p => tot(p, 0))) / real.length)}건`) + k('계약', `${C}건`, `계약률 ${pct(C, N).toFixed(1)}%`) + k('계약총액', `${eok(A)}`, `건당 평균 ${man(A / C)}원`) + k('표준견적서', `${won(Q)}건`, `검수완료 ${pct(all.qok, Q).toFixed(0)}%`);
     const rate = p => pct(tot(p, 1), tot(p, 0)), top = real.slice(0, 2), t2 = add(top), big = real.filter(p => tot(p, 0) >= 50);
     const hi = [...big].sort((a, b) => rate(b) - rate(a))[0], lo = [...big].sort((a, b) => rate(a) - rate(b))[0];
-    const ins = [`계약 상위 2명은 <b>${top.map(p => `${esc(p.n)} ${tot(p, 1)}건`).join(', ')}</b> — 전체 계약의 ${pct(tot(t2, 1), C).toFixed(0)}%, 계약총액의 ${pct(tot(t2, 2), A).toFixed(0)}%예요.`,
-      `배분 50건 이상 담당자 중 계약률은 <b>${esc(hi.n)} ${rate(hi).toFixed(1)}%</b>(${tot(hi, 0)}건 중 ${tot(hi, 1)}건)가 가장 높고, <b>${esc(lo.n)} ${rate(lo).toFixed(1)}%</b>(${tot(lo, 0)}건 중 ${tot(lo, 1)}건)가 가장 낮아요.`,
-      `배분상담의 <b>${pct(all.out[3], N).toFixed(0)}%가 미대면종료</b>로 끝났어요. 배분 50건 이상 중 비율이 가장 높은 담당자는 ${(p => `<b>${esc(p.n)} ${pct(p.out[3], tot(p, 0)).toFixed(0)}%</b>`)([...big].sort((a, b) => b.out[3] / tot(b, 0) - a.out[3] / tot(a, 0))[0])}예요.`];
-    if (mat) ins.push(`건자재 최종실적은 <b>${[...mat.people].filter(m => m.n !== '미확인').sort((a, b) => b.f - a.f).slice(0, 3).map(m => `${esc(m.n)} ${mw(m.f)}원(${pct(m.f, mat.all.f).toFixed(1)}%)`).join(', ')}</b> 순이에요.`);
+    const ins = [`계약 상위 2명은 <b>${top.map(p => `${nm(p.n)} ${tot(p, 1)}건`).join(', ')}</b> — 전체 계약의 ${pct(tot(t2, 1), C).toFixed(0)}%, 계약총액의 ${pct(tot(t2, 2), A).toFixed(0)}%예요.`,
+      `배분 50건 이상 담당자 중 계약률은 <b>${nm(hi.n)} ${rate(hi).toFixed(1)}%</b>(${tot(hi, 0)}건 중 ${tot(hi, 1)}건)가 가장 높고, <b>${nm(lo.n)} ${rate(lo).toFixed(1)}%</b>(${tot(lo, 0)}건 중 ${tot(lo, 1)}건)가 가장 낮아요.`,
+      `배분상담의 <b>${pct(all.out[3], N).toFixed(0)}%가 미대면종료</b>로 끝났어요. 배분 50건 이상 중 비율이 가장 높은 담당자는 ${(p => `<b>${nm(p.n)} ${pct(p.out[3], tot(p, 0)).toFixed(0)}%</b>`)([...big].sort((a, b) => b.out[3] / tot(b, 0) - a.out[3] / tot(a, 0))[0])}예요.`];
+    if (mat) ins.push(`건자재 최종실적은 <b>${[...mat.people].filter(m => m.n !== '미확인').sort((a, b) => b.f - a.f).slice(0, 3).map(m => `${nm(m.n)} ${mw(m.f)}원(${pct(m.f, mat.all.f).toFixed(1)}%)`).join(', ')}</b> 순이에요.`);
     $('stfInsight').innerHTML = `<ul>${ins.map(t => `<li>${t}</li>`).join('')}</ul>`;
 
     const mdCell = v => v && v.ok + v.miss ? `<b>${pct(v.ok, v.ok + v.miss).toFixed(0)}%</b><span style="${v.miss ? 'color:var(--warn)' : 'color:var(--sub)'}">(${v.miss}회 위반)</span>` : '-';
@@ -1371,13 +1374,13 @@
       const body = name === '전체'
         ? '<tr><th class="l">품목</th><th>발주 확인</th><th>미발주</th><th>미발주 금액</th><th>이행률</th></tr>' + [...L.map((l, i) => [l, ...v.cat[i]]), ['합계', ...[0, 1, 2].map(i => sum(v.cat.map(c => c[i])))]].map(([l, a, b, w]) => `<tr><td class="l"><b>${l}</b></td><td>${a}</td><td>${b}</td><td style="color:var(--warn)"><b>${w ? mw(w / 1e4) + '원' : '-'}</b></td><td>${a + b ? pct(a, a + b).toFixed(0) + '%' : '-'}</td></tr>`).join('')
         : `<tr><th class="l">현장</th><th>공사기간</th>${L.map(l => `<th>${l}</th>`).join('')}</tr>` + v.sites.map(t => `<tr><td class="l">${esc(t.site)}</td><td class="small">${esc(t.period || '-')}</td>${t.code === '?' ? '<td colspan="4" class="small">표준계약서가 없어 확인 불가</td>' : [...t.code].map(c => `<td>${tag[c]}</td>`).join('')}</tr>`).join('');
-      $('stfMand').innerHTML = `<section class="card" style="margin-top:16px"><h2>${esc(name)} · 의무발주 이행 현황</h2><div class="desc">현장 ${v.sites.length}곳 · 발주 확인 ${v.ok}건 · 미발주 ${v.miss}건 · 계약서 ◆ 품목과 CM Report 발주 대조${D.mand ? ' · ' + esc(D.mand.asof) + ' 조회' : ''}${name === '전체' ? ' · 미발주 금액 = 미발주 품목의 계약서 ◆ 금액 · 담당자를 누르면 현장별 내역이 나와요' : ''}</div><div class="tablewrap"><table class="stf-cat">${body}</table></div></section>`;
+      $('stfMand').innerHTML = `<section class="card" style="margin-top:16px"><h2>${nm(name)} · 의무발주 이행 현황</h2><div class="desc">현장 ${v.sites.length}곳 · 발주 확인 ${v.ok}건 · 미발주 ${v.miss}건 · 계약서 ◆ 품목과 CM Report 발주 대조${D.mand ? ' · ' + esc(D.mand.asof) + ' 조회' : ''}${name === '전체' ? ' · 미발주 금액 = 미발주 품목의 계약서 ◆ 금액 · 담당자를 누르면 현장별 내역이 나와요' : ''}</div><div class="tablewrap"><table class="stf-cat">${body}</table></div></section>`;
     };
     const draw = name => {
       const p = name === '전체' ? all : D.people.find(x => x.n === name), a = tot(p, 2);
       $('stfPick').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.n === name));
       $('stfTbl').querySelectorAll('tr.p').forEach(t => t.classList.toggle('on', t.dataset.n === name));
-      $('stfChT').textContent = `${name} · 인입채널별 계약`; $('stfMoT').textContent = `${name} · 월별 배분상담과 계약`;
+      $('stfChT').textContent = `${nm(name)} · 인입채널별 계약`; $('stfMoT').textContent = `${nm(name)} · 월별 배분상담과 계약`;
       const cr = (l, v, cls) => `<tr class="${cls || ''}"><td class="l"><b>${l}</b></td><td>${won(v[0])}</td><td>${v[1]}</td><td>${v[0] ? pct(v[1], v[0]).toFixed(1) + '%' : '-'}</td><td>${v[2] ? mw(v[2] / 1e4) : '-'}</td><td>${a ? pct(v[2], a).toFixed(0) + '%' : '-'}</td></tr>`;
       $('stfCh').innerHTML = '<tr><th class="l">인입채널</th><th>배분</th><th>계약</th><th>계약률</th><th>계약금액</th><th>금액 비중</th></tr>' + ['d', 's', 'p', 'x'].filter(c => p.ch[c] && p.ch[c][0]).map(c => cr(CHN[c], p.ch[c])).join('') + cr('합계', [0, 1, 2].map(i => tot(p, i)), 'sum');
       $('stfOut').innerHTML = hb([['계약신고', p.out[0]], ['대면', p.out[1]], ['진행 중', p.out[2]], ['미대면종료', p.out[3]], ['거절·자동종료', p.out[4] + p.out[5]]], BLUE);
@@ -1390,18 +1393,18 @@
       drawMand(name);
       if (!mat) return;
       const m = M[name];
-      if (!m || !m.f) { $('stfMat').innerHTML = `<section class="card" style="margin-top:16px"><h2>${esc(name)} · 건자재 최종실적</h2><div class="nodata">계약 현장과 이어지는 발주가 없어요.</div></section>`; return; }
+      if (!m || !m.f) { $('stfMat').innerHTML = `<section class="card" style="margin-top:16px"><h2>${nm(name)} · 건자재 최종실적</h2><div class="nodata">계약 현장과 이어지는 발주가 없어요.</div></section>`; return; }
       const cats = Object.entries(m.cats).sort((x, y) => y[1] - x[1]);
-      $('stfMat').innerHTML = `<section class="grid g2e" style="margin-top:16px"><div class="card"><h2>${esc(name)} · 월별 건자재 최종실적</h2><div class="desc">만원 · 결제일 기준 · 최종실적 = ${esc(mat.formula)}${m.mo.some(v => v < 0) ? ' · 환불이 더 많은 달은 0으로 표시' : ''}</div><div class="summary"><div><b>${mw(m.f)}</b>원<br><span class="small">최종실적</span></div><div><b>${mw(m.g)}</b>원<br><span class="small">거래액(GMV)</span></div><div><b>${mw(m.r)}</b>원<br><span class="small">책임배송 매출(1P)</span></div></div>${stackBars(MON.map((l, i) => ({ label: l, v: { v: m.mo[i] } })), [['v', '최종실적', BLUE]], { h: 230, fmt: v => won(Math.round(v)) })}</div>
-        <div class="card"><h2>${esc(name)} · 카테고리별 최종실적</h2><div class="desc">발주 카테고리 ${cats.length}개${name === '전체' ? '' : ' · 회사 내 비중 = 같은 카테고리 회사 실적 대비'}</div><div class="tablewrap"><table class="stf-cat"><tr><th class="l">카테고리</th><th>최종실적</th><th>${name === '전체' ? '비중' : '회사 내 비중'}</th></tr>${cats.map(([c, v]) => `<tr><td class="l"><b>${esc(c)}</b></td><td>${v < 0 ? '-' + mw(-v) : mw(v)}</td><td>${pct(v, name === '전체' ? m.f : mat.all.cats[c]).toFixed(0)}%</td></tr>`).join('')}</table></div></div></section>`;
+      $('stfMat').innerHTML = `<section class="grid g2e" style="margin-top:16px"><div class="card"><h2>${nm(name)} · 월별 건자재 최종실적</h2><div class="desc">만원 · 결제일 기준 · 최종실적 = ${esc(mat.formula)}${m.mo.some(v => v < 0) ? ' · 환불이 더 많은 달은 0으로 표시' : ''}</div><div class="summary"><div><b>${mw(m.f)}</b>원<br><span class="small">최종실적</span></div><div><b>${mw(m.g)}</b>원<br><span class="small">거래액(GMV)</span></div><div><b>${mw(m.r)}</b>원<br><span class="small">책임배송 매출(1P)</span></div></div>${stackBars(MON.map((l, i) => ({ label: l, v: { v: m.mo[i] } })), [['v', '최종실적', BLUE]], { h: 230, fmt: v => won(Math.round(v)) })}</div>
+        <div class="card"><h2>${nm(name)} · 카테고리별 최종실적</h2><div class="desc">발주 카테고리 ${cats.length}개${name === '전체' ? '' : ' · 회사 내 비중 = 같은 카테고리 회사 실적 대비'}</div><div class="tablewrap"><table class="stf-cat"><tr><th class="l">카테고리</th><th>최종실적</th><th>${name === '전체' ? '비중' : '회사 내 비중'}</th></tr>${cats.map(([c, v]) => `<tr><td class="l"><b>${esc(c)}</b></td><td>${v < 0 ? '-' + mw(-v) : mw(v)}</td><td>${pct(v, name === '전체' ? m.f : mat.all.cats[c]).toFixed(0)}%</td></tr>`).join('')}</table></div></div></section>`;
     };
-    $('stfPick').innerHTML = [all, ...D.people].map(p => `<button type="button" data-n="${esc(p.n)}">${esc(p.n)}</button>`).join('');
+    $('stfPick').innerHTML = [all, ...D.people].map(p => `<button type="button" data-n="${esc(p.n)}">${nm(p.n)}</button>`).join('');
     $('stfPick').onclick = e => { const b = e.target.closest('button'); if (b) draw(b.dataset.n); };
     $('stfTbl').onclick = e => { const t = e.target.closest('tr.p'); if (t) { draw(t.dataset.n); $('stfPick').scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
     draw('전체');
     if (!mat) return;
     const ms = [...mat.people].sort((a, b) => (a.n === '미확인') - (b.n === '미확인') || b.f - a.f), mx = ms[0].f;
-    $('stfShare').innerHTML = `<section class="card" style="margin-top:16px"><h2>건자재 기여도</h2><div class="desc">회사 최종실적 ${mw(mat.all.f)}원 중 담당자별 비중 · 결제일 ${esc(mat.asof)}까지 · 미확인 = 26년 계약 현장과 이어지지 않는 발주</div>${ms.filter(m => m.f).map(m => `<div class="hbar" style="grid-template-columns:70px 1fr 150px"><span>${esc(m.n)}</span><div class="t"><i style="width:${m.f / mx * 100}%;background:${m.n === '미확인' ? '#B4B9C2' : BLUE}"></i></div><b>${mw(m.f)} <span class="small" style="font-weight:400">${pct(m.f, mat.all.f).toFixed(1)}%</span></b></div>`).join('')}</section>`;
+    $('stfShare').innerHTML = `<section class="card" style="margin-top:16px"><h2>건자재 기여도</h2><div class="desc">회사 최종실적 ${mw(mat.all.f)}원 중 담당자별 비중 · 결제일 ${esc(mat.asof)}까지 · 미확인 = 26년 계약 현장과 이어지지 않는 발주</div>${ms.filter(m => m.f).map(m => `<div class="hbar" style="grid-template-columns:${SF ? 96 : 70}px 1fr 150px"><span>${nm(m.n)}</span><div class="t"><i style="width:${m.f / mx * 100}%;background:${m.n === '미확인' ? '#B4B9C2' : BLUE}"></i></div><b>${mw(m.f)} <span class="small" style="font-weight:400">${pct(m.f, mat.all.f).toFixed(1)}%</span></b></div>`).join('')}</section>`;
   }
 
   // 탭 전환 (주소 끝 #re 면 부동산 탭으로 열림)
