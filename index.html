@@ -49,7 +49,7 @@
   .stf-pick{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}
   .stf-pick button{font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer}
   .stf-pick button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-  #stfTbl{min-width:860px}#stfTbl td,#stfCh td,.stf-cat td{font-variant-numeric:tabular-nums}
+  #stfTbl{min-width:1080px}#stfTbl th,#stfTbl td{white-space:nowrap}#stfTbl td,#stfCh td,.stf-cat td{font-variant-numeric:tabular-nums}
   #stfTbl tr.p{cursor:pointer}#stfTbl tr.p:hover td,#stfTbl tr.on td{background:var(--blue-l)}
   #stfTbl tr.sum td,#stfCh tr.sum td{font-weight:700;background:var(--bg)}
   .g4{grid-template-columns:repeat(4,1fr)}
@@ -1307,16 +1307,28 @@
   }
 
   // ── 인별성과 탭 (partner_staff 가 있는 업체만 탭이 보임) ──
-  async function loadStaff(db) {
+  // 담당자별 의무발주: 의무발주 탭과 같은 기준 (발주 확인 / 미발주만 세고, 발주 예정은 제외)
+  function mandByStaff(rows) {
+    const o = {}, all = { ok: 0, miss: 0 };
+    rows.forEach(r => [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']].forEach(([l, k]) => {
+      if (!r['req_' + k]) return;
+      const t = r['ord_' + k] ? 'ok' : r.stage === '종료·진행' || (r.note || '').includes(l + ' 미발주') ? 'miss' : '';
+      if (!t) return;
+      const n = (r.manager || '').trim() || '미지정';
+      (o[n] = o[n] || { ok: 0, miss: 0 })[t]++; all[t]++;
+    }));
+    return Object.assign(o, { '전체': all });
+  }
+  async function loadStaff(db, mandatory) {
     try {
       const r = await db.from('partner_staff').select('data').eq('partner_id', PARTNER).limit(1);
       if (r.error || !r.data.length) return;
       $('tabStaff').hidden = false;
-      renderStaff(r.data[0].data);
+      renderStaff(r.data[0].data, mandatory && mandatory.length ? mandByStaff(mandatory) : null);
       if (window.__wantStaff) showTab('staff');
     } catch (e) { console.warn('인별성과:', e.message); }
   }
-  function renderStaff(D) {
+  function renderStaff(D, MD) {
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const CHN = { d: '직접상담', s: '간편상담', p: '파트너사등록', x: '업체추천' }, sum = a => a.reduce((x, y) => x + y, 0);
     const MON = [...Array(12)].map((_, i) => `${i + 1}월`), SZ = ['25평 이하', '26~30평', '31~35평', '36평 이상', '평형 미기재'];
@@ -1340,10 +1352,11 @@
     if (mat) ins.push(`건자재 최종실적은 <b>${[...mat.people].filter(m => m.n !== '미확인').sort((a, b) => b.f - a.f).slice(0, 3).map(m => `${esc(m.n)} ${mw(m.f)}원(${pct(m.f, mat.all.f).toFixed(1)}%)`).join(', ')}</b> 순이에요.`);
     $('stfInsight').innerHTML = `<ul>${ins.map(t => `<li>${t}</li>`).join('')}</ul>`;
 
-    const row = (p, cls) => { const n = tot(p, 0), c = tot(p, 1), a = tot(p, 2), q = sum(p.q), m = M[p.n]; return `<tr class="${cls}" data-n="${esc(p.n)}"><td class="l"><b>${lbl(p)}</b></td><td>${won(n)}</td><td><b>${c}</b></td><td>${c || n >= 20 ? pct(c, n).toFixed(1) + '%' : '-'}</td><td>${a ? mw(a / 1e4) : '-'}</td><td>${c ? mw(a / c / 1e4) : '-'}</td><td>${n ? pct(p.out[3], n).toFixed(0) + '%' : '-'}</td><td>${won(q)}</td><td>${q ? pct(p.qok, q).toFixed(0) + '%' : '-'}</td>${mat ? `<td>${m && m.f ? `${mw(m.f)}${cls === 'sum' ? '' : ` <span class="small">${pct(m.f, mat.all.f).toFixed(1)}%</span>`}` : '-'}</td>` : ''}</tr>`; };
-    $('stfTbl').innerHTML = `<tr><th class="l">담당자</th><th>배분상담</th><th>계약</th><th>계약률</th><th>계약총액</th><th>건당 평균</th><th>미대면종료</th><th>견적서</th><th>검수완료</th>${mat ? '<th>건자재 최종실적</th>' : ''}</tr>` + D.people.map(p => row(p, 'p')).join('') + row(all, 'sum');
+    const mdCell = v => v && v.ok + v.miss ? `<b>${pct(v.ok, v.ok + v.miss).toFixed(0)}%</b><span style="${v.miss ? 'color:var(--warn)' : 'color:var(--sub)'}">(${v.miss}회 위반)</span>` : '-';
+    const row = (p, cls) => { const n = tot(p, 0), c = tot(p, 1), a = tot(p, 2), q = sum(p.q), m = M[p.n]; return `<tr class="${cls}" data-n="${esc(p.n)}"><td class="l"><b>${lbl(p)}</b></td><td>${won(n)}</td><td><b>${c}</b></td><td>${c || n >= 20 ? pct(c, n).toFixed(1) + '%' : '-'}</td><td>${a ? mw(a / 1e4) : '-'}</td>${mat ? `<td>${m && m.f ? `${mw(m.f)}${cls === 'sum' ? '' : ` <span class="small">${pct(m.f, mat.all.f).toFixed(1)}%</span>`}` : '-'}</td>` : ''}${mat ? `<td>${a && m && m.f ? `<b>${pct(m.f, a / 1e4).toFixed(1)}%</b>` : '-'}</td>` : ''}${MD ? `<td>${mdCell(MD[p.n])}</td>` : ''}<td>${c ? mw(a / c / 1e4) : '-'}</td><td>${n ? pct(p.out[3], n).toFixed(0) + '%' : '-'}</td><td>${won(q)}</td><td>${q ? pct(p.qok, q).toFixed(0) + '%' : '-'}</td></tr>`; };
+    $('stfTbl').innerHTML = `<tr><th class="l">담당자</th><th>배분상담</th><th>계약</th><th>계약률</th><th>계약총액</th>${mat ? '<th>건자재 실적</th><th>건자재 비중</th>' : ''}${MD ? '<th>의무발주 이행률</th>' : ''}<th>건당 평균</th><th>미대면종료</th><th>견적서</th><th>검수완료</th></tr>` + D.people.map(p => row(p, 'p')).join('') + row(all, 'sum');
 
-    $('stfNote').textContent = `계약은 ${D.year}년에 신청된 상담만 포함(이전 해 신청 ${D.old_contracts}건 제외)${mat ? ` · 건자재는 계약 현장 주소와 맞춘 발주만 담당자에 넣음(미확인 ${mw(M['미확인'].f)}원은 전체에만 포함)` : ''}`;
+    $('stfNote').textContent = `계약은 ${D.year}년에 신청된 상담만 포함(이전 해 신청 ${D.old_contracts}건 제외)${mat ? ` · 건자재는 계약 현장 주소와 맞춘 발주만 담당자에 넣음(미확인 ${mw(M['미확인'].f)}원은 전체에만 포함) · 건자재 비중 = 건자재 실적 ÷ 계약총액` : ''}${MD ? ' · 의무발주 이행률 = 발주 확인 ÷ (발주 확인 + 미발주), 위반 = 미발주 품목 수 · 의무발주 탭의 점검 현장 기준, 발주 예정은 제외, 점검 대상이 없으면 -' : ''}`;
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x[1])), t = sum(list.map(x => x[1])); return list.map(([l, v]) => `<div class="hbar" style="grid-template-columns:110px 1fr 84px"><span>${l}</span><div class="t"><i style="width:${v / mx * 100}%;background:${col}"></i></div><b>${won(v)} <span class="small" style="font-weight:400">${pct(v, t).toFixed(0)}%</span></b></div>`).join(''); };
     const draw = name => {
       const p = name === '전체' ? all : D.people.find(x => x.n === name), a = tot(p, 2);
@@ -1567,7 +1580,7 @@
       renderLive(lv);
       db.from('partner_position').select('*').then(r => { if (r.error) console.warn('partner_position:', r.error.message); else renderPos(r.data, d.info); });
       loadAna(db);
-      loadStaff(db);
+      loadStaff(db, d.info.tier === '일반' ? null : d.mandatory);
     } catch (e) {
       $('err').style.display = 'block';
       $('err').textContent = '데이터를 불러오지 못했어요: ' + e.message + ' (F12 → Console 확인)';
