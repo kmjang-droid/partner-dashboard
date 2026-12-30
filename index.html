@@ -1310,15 +1310,17 @@
   // ── 인별성과 탭 (partner_staff 가 있는 업체만 탭이 보임) ──
   // 담당자별 의무발주: 의무발주 탭 현장 + partner_staff.data.mand(지난 계약 현장). 발주 확인(o)/미발주(x)만 세고, 발주 예정(p)·의무 아님(-)·계약서 없음(?)은 제외
   function mandByStaff(rows, past) {
-    const o = {}, all = { ok: 0, miss: 0, sites: [], cat: [[0, 0], [0, 0], [0, 0], [0, 0]] };
+    const o = {}, all = { ok: 0, miss: 0, sites: [], cat: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] };   // cat: [발주, 미발주, 미발주 계약금액(원)]
     const list = ((past && past.sites) || []).map(([n, site, period, code, amt]) => ({ n, site, period, code, amt }));
     rows.forEach(r => list.push({ n: (r.manager || '').trim() || '미지정', site: r.site, period: r.period,
-      code: [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']].map(([l, k]) => !r['req_' + k] ? '-' : r['ord_' + k] ? 'o' : r.stage === '종료·진행' || (r.note || '').includes(l + ' 미발주') ? 'x' : 'p').join('') }));
+      code: [['창호', 'window'], ['도배', 'wallpaper'], ['욕실', 'bath'], ['바닥', 'floor']].map(([l, k]) => !r['req_' + k] ? '-' : r['ord_' + k] ? 'o' : r.stage === '종료·진행' || (r.note || '').includes(l + ' 미발주') ? 'x' : 'p').join(''),
+      need: ['창호', '도배', '욕실', '바닥'].map(l => { const x = (r.required_items || '').split('\n').find(y => y.trim().startsWith(l)) || '', m = x.match(/계약 ([\d,]+)원/) || x.match(/([\d,]+)원/); return m ? +m[1].replace(/,/g, '') : 0; }) }));
     list.forEach(t => {
       const v = o[t.n] = o[t.n] || { ok: 0, miss: 0, sites: [] };
       v.sites.push(t); all.sites.push(t);
       if (t.code === '?') return;
-      [...t.code].forEach((c, i) => { const k = c === 'o' ? 'ok' : c === 'x' ? 'miss' : ''; if (k) { v[k]++; all[k]++; all.cat[i][k === 'ok' ? 0 : 1]++; } });
+      let nx = 0;   // amt: 미발주(x) 품목의 계약 ◆ 금액을 창호·도배·욕실·바닥 순으로
+      [...t.code].forEach((c, i) => { if (c === 'x') all.cat[i][2] += t.need ? t.need[i] : +((t.amt || [])[nx++] || 0); const k = c === 'o' ? 'ok' : c === 'x' ? 'miss' : ''; if (k) { v[k]++; all[k]++; all.cat[i][k === 'ok' ? 0 : 1]++; } });
     });
     return Object.assign(o, { '전체': all });
   }
@@ -1367,9 +1369,9 @@
       if (!v || !v.sites.length) { $('stfMand').innerHTML = ''; return; }
       const L = ['창호', '도배', '욕실', '바닥'], tag = { o: '<span class="st ok">✅ 발주</span>', x: '<span class="st miss">⚠️ 미발주</span>', p: '<span class="st pend">예정</span>', '-': '<span class="st na">–</span>' };
       const body = name === '전체'
-        ? '<tr><th class="l">품목</th><th>발주 확인</th><th>미발주</th><th>이행률</th></tr>' + L.map((l, i) => { const [a, b] = v.cat[i]; return `<tr><td class="l"><b>${l}</b></td><td>${a}</td><td>${b}</td><td>${a + b ? pct(a, a + b).toFixed(0) + '%' : '-'}</td></tr>`; }).join('')
+        ? '<tr><th class="l">품목</th><th>발주 확인</th><th>미발주</th><th>미발주 금액</th><th>이행률</th></tr>' + [...L.map((l, i) => [l, ...v.cat[i]]), ['합계', ...[0, 1, 2].map(i => sum(v.cat.map(c => c[i])))]].map(([l, a, b, w]) => `<tr><td class="l"><b>${l}</b></td><td>${a}</td><td>${b}</td><td style="color:var(--warn)"><b>${w ? mw(w / 1e4) + '원' : '-'}</b></td><td>${a + b ? pct(a, a + b).toFixed(0) + '%' : '-'}</td></tr>`).join('')
         : `<tr><th class="l">현장</th><th>공사기간</th>${L.map(l => `<th>${l}</th>`).join('')}</tr>` + v.sites.map(t => `<tr><td class="l">${esc(t.site)}</td><td class="small">${esc(t.period || '-')}</td>${t.code === '?' ? '<td colspan="4" class="small">표준계약서가 없어 확인 불가</td>' : [...t.code].map(c => `<td>${tag[c]}</td>`).join('')}</tr>`).join('');
-      $('stfMand').innerHTML = `<section class="card" style="margin-top:16px"><h2>${esc(name)} · 의무발주 이행 현황</h2><div class="desc">현장 ${v.sites.length}곳 · 발주 확인 ${v.ok}건 · 미발주 ${v.miss}건 · 계약서 ◆ 품목과 CM Report 발주 대조${D.mand ? ' · ' + esc(D.mand.asof) + ' 조회' : ''}${name === '전체' ? ' · 담당자를 누르면 현장별 내역이 나와요' : ''}</div><div class="tablewrap"><table class="stf-cat">${body}</table></div></section>`;
+      $('stfMand').innerHTML = `<section class="card" style="margin-top:16px"><h2>${esc(name)} · 의무발주 이행 현황</h2><div class="desc">현장 ${v.sites.length}곳 · 발주 확인 ${v.ok}건 · 미발주 ${v.miss}건 · 계약서 ◆ 품목과 CM Report 발주 대조${D.mand ? ' · ' + esc(D.mand.asof) + ' 조회' : ''}${name === '전체' ? ' · 미발주 금액 = 미발주 품목의 계약서 ◆ 금액 · 담당자를 누르면 현장별 내역이 나와요' : ''}</div><div class="tablewrap"><table class="stf-cat">${body}</table></div></section>`;
     };
     const draw = name => {
       const p = name === '전체' ? all : D.people.find(x => x.n === name), a = tot(p, 2);
