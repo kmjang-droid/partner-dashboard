@@ -602,7 +602,8 @@
 
     // 업체마다 점검 기준이 다르면 여기에 추가 (없으면 기본 문구)
     const MAND_BASIS = {
-      '22814': { contracts: '10~12월 계약신고 현장', orders: '1~12월 누적', group: '10~12월 종료·진행 현장', date: '2026-12-29' }
+      '22814': { contracts: '10~12월 계약신고 현장', orders: '1~12월 누적', group: '10~12월 종료·진행 현장', date: '2026-12-29' },
+      '24597': { contracts: '8~11월 계약신고 현장', orders: '8~12월 누적', group: '8~11월 계약 · 종료 현장', date: '2026-12-30' }
     };
     const basis = MAND_BASIS[info.partner_id] || { contracts: '전월 계약신고 현장', orders: '11·12월', group: '11~12월 종료·진행 현장', date: '' };
     window.__mandDate = basis.date;
