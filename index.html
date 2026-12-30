@@ -1268,7 +1268,7 @@
     const pyc = {}; kcs.forEach(p => (p.contract_pyeong || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => pyc[x] = (pyc[x] || 0) + 1));
     const pyTop = Object.entries(pyc).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const sm = RE.summary, scope = reShort(RE.city) || '전체 지역';
-    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 ${RE_FULL.includes((window.__info || {}).area) ? '7월~' : '12월 1~19일'} · 계약 2026년 계약신고(계약실패 제외) · 6시간마다 갱신`;
+    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 ${RE_FULL.includes((window.__info || {}).area) || (sm && window.__cons6 && sm.consults_total > window.__cons6 * 0.35) ? '7월~' : '12월 1~19일'} · 계약 2026년 계약신고(계약실패 제외) · 6시간마다 갱신`;
     $('reKpis').innerHTML = `
       <div class="kpi" style="padding:12px 4px"><div class="label">${scope} 매매${RE.area ? ' · ' + $('reArea').selectedOptions[0].text : ''}</div>
         <div class="val">${tn.toLocaleString('ko-KR')}<small>건</small></div><div class="foot">단지 ${nc.toLocaleString('ko-KR')}개 · 평균 ${tn ? reEok(ts / tn) : '-'}</div></div>
@@ -1416,6 +1416,10 @@
     const cons = sum('consult_total'), ct = sum('contracts'), rej = sum('st_reject'), auto = sum('st_auto'), nomeet = sum('st_nomeet');
     const amt = sum('contract_amount'), gmv = sum('gmv');
     const hasOut = mo.some(r => r.st_contract != null), hasTr = mo.some(r => r.impressions != null);   // 상담 결과·조회수 자료가 있는지
+    // 결과가 확인된 상담 수. 전체 상담보다 적으면(담당 상권 밖 고객 상담이 빠짐) 비율은 확인된 상담 기준으로 계산하고 안내를 붙임
+    const res = hasOut ? ['contract', 'met', 'nomeet', 'reject', 'auto', 'progress'].reduce((t, x) => t + sum('st_' + x), 0) : 0, part = hasOut && res < cons * 0.97;
+    const partNote = part ? `<div class="small" style="margin:0 0 8px;padding:8px 10px;background:#FFF8E6;border-radius:8px">전체 상담 ${won(cons)}건 중 <b>${won(res)}건(${pct(res, cons).toFixed(0)}%)</b>의 결과예요. 팀 담당 상권 밖 고객 상담은 결과 자료가 없어 빠졌어요.</div>` : '';
+    window.__cons6 = cons;
     const noOut = '<div class="nodata">상담 결과(상담상태·거절·종료 사유) 자료를 아직 넣지 않았어요. 이 업체 상권의 상담리스트를 추가하면 표시돼요.</div>';
     const ctTarget = ((window.__lastContract || {}).target) || null;
     $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약 = ${CT_ADMIN.includes(PARTNER) ? '사장님센터' : '26년 계약실적(검수완료월)'} · 조회수 = 사장님센터 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
@@ -1424,7 +1428,7 @@
       k('상담 배분', `${cons}건`, `월평균 ${(cons / mo.length).toFixed(1)}건`) +
       k('계약', `${ct}건`, `월평균 ${(ct / mo.length).toFixed(1)}건 · ${eok(amt)}`) +
       k('상담 → 계약 전환', `${pct(ct, cons).toFixed(1)}%`, `계약 ${ct} / 상담 ${cons}`) +
-      (hasOut ? k('상담거절 · 자동종료', `${rej + auto}건`, `전체의 ${pct(rej + auto, cons).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) : k('상담거절 · 자동종료', '-', '상담 결과 자료 추가 전')) +
+      (hasOut ? k('상담거절 · 자동종료', `${rej + auto}건`, `${part ? '결과 확인 ' + won(res) + '건' : '전체'}의 ${pct(rej + auto, res).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) : k('상담거절 · 자동종료', '-', '상담 결과 자료 추가 전')) +
       k('건자재 거래액', man(gmv) + '원', `월평균 ${man(gmv / mo.length)}원`);
 
     // 유형별 결과 표
@@ -1439,14 +1443,15 @@
     const tp = Object.fromEntries(types.map(t => [t.label, Object.assign(parse(t), { n: t.count })]));
     const topType = types.slice().sort((a, b) => b.count - a.count)[0];
     if (!hasOut && topType) ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, cons).toFixed(0)}%)</b>이 가장 많아요. 6개월 계약은 <b>${ct}건</b>이에요.`);
+    if (part) ins.push(`상담 결과는 전체 ${won(cons)}건 중 <b>${won(res)}건</b>만 확인돼요 — 아래 상담 결과 숫자는 이 ${won(res)}건 기준이에요.`);
     if (hasOut) {
-    if (tp['간편상담'] && topType.label !== '간편상담') ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, cons).toFixed(0)}%)</b>이 가장 많아요. 간편상담은 ${tp['간편상담'].n}건 중 계약 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건이에요.`);
-    else if (tp['간편상담']) ins.push(`간편상담이 <b>${tp['간편상담'].n}건(${pct(tp['간편상담'].n, cons).toFixed(0)}%)</b>으로 가장 많지만 계약은 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건으로 끝났어요.`);
+    if (tp['간편상담'] && topType.label !== '간편상담') ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, res).toFixed(0)}%)</b>이 가장 많아요. 간편상담은 ${tp['간편상담'].n}건 중 계약 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건이에요.`);
+    else if (tp['간편상담']) ins.push(`간편상담이 <b>${tp['간편상담'].n}건(${pct(tp['간편상담'].n, res).toFixed(0)}%)</b>으로 가장 많지만 계약은 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건으로 끝났어요.`);
     if (tp['직접상담'] && tp['직접상담']['상담거절']) ins.push(`고객이 업체를 골라 신청한 <b>직접상담 ${tp['직접상담'].n}건 중 ${tp['직접상담']['상담거절'] || 0}건을 거절</b>했어요 (계약 ${tp['직접상담']['계약신고'] || 0}건).`);
-    if (tp['파트너사등록'] && tp['파트너사등록'].n) ins.push(`계약은 주로 <b>파트너사등록(사장님 등록)</b>에서 나와요 — ${tp['파트너사등록'].n}건 중 계약 ${tp['파트너사등록']['계약신고'] || 0}건 (${pct(tp['파트너사등록']['계약신고'] || 0, tp['파트너사등록'].n).toFixed(0)}%).`);
+    if (tp['파트너사등록'] && tp['파트너사등록'].n && types.every(t => (parse(t)['계약신고'] || 0) <= (tp['파트너사등록']['계약신고'] || 0))) ins.push(`계약은 주로 <b>파트너사등록(사장님 등록)</b>에서 나와요 — ${tp['파트너사등록'].n}건 중 계약 ${tp['파트너사등록']['계약신고'] || 0}건 (${pct(tp['파트너사등록']['계약신고'] || 0, tp['파트너사등록'].n).toFixed(0)}%).`);
     }
     const prog = sum('st_progress');
-    if (prog / cons > 0.3) ins.unshift(`상담 <b>${prog}건(${pct(prog, cons).toFixed(0)}%)이 아직 '매칭완료'에 머물러 있어요</b> — 상담 상태(대면·견적·계약·종료)가 업데이트되지 않아 실제 진행 상황과 전환율을 알 수 없어요. 상태 업데이트가 먼저 필요해요.`);
+    if (prog / res > 0.3) ins.unshift(`상담 <b>${prog}건(${pct(prog, res).toFixed(0)}%)이 아직 '매칭완료'에 머물러 있어요</b> — 상담 상태(대면·견적·계약·종료)가 업데이트되지 않아 실제 진행 상황과 전환율을 알 수 없어요. 상태 업데이트가 먼저 필요해요.`);
     if (tp['파트너사등록'] && cons && !tp['파트너사등록'].n) ins.push(`파트너사등록(사장님 등록) 상담이 0건이에요 — 직접 받은 고객을 오늘의집에 등록하면 계약·건자재 실적으로 함께 잡혀요.`);
     const rr = bd.filter(x => x.kind === '거절사유').sort((a, b) => b.count - a.count);
     if (rr.length && rr[0].count >= 5) ins.push(`거절 사유 1·2위는 <b>${rr[0].label} ${rr[0].count}건</b>${rr[1] ? `, <b>${rr[1].label} ${rr[1].count}건</b>` : ''} — 이 사유를 줄이는 것이 상담을 계약으로 바꾸는 첫 단계예요.`);
@@ -1464,12 +1469,12 @@
       { h: 250, dots: mo.map(r => r.contracts || 0), dotName: '계약 건수',
         segLabels: { simple: ['#0B2A5B', '#2F6FBF'], direct: ['#fff', BLUE], partner: ['#fff', '#6B6B70'] } });
     // 월별 상담 결과
-    $('anaOutcome').innerHTML = !hasOut ? noOut : stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
+    $('anaOutcome').innerHTML = !hasOut ? noOut : partNote + stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
       [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]], { h: 250 });
     // 사유
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x.count)); return list.map(x => `<div class="hbar"><span>${x.label}</span><div class="t"><i style="width:${x.count / mx * 100}%;background:${col}"></i></div><b>${x.count}</b></div>`).join(''); };
     const sr = bd.filter(x => x.kind === '종료사유').sort((a, b) => b.count - a.count);
-    $('anaReason').innerHTML = !hasOut ? noOut : `<div class="small" style="margin:4px 0 6px">상담거절 ${rr.reduce((s, x) => s + x.count, 0)}건</div>${hb(rr, ANA_C.reject)}<div class="small" style="margin:16px 0 6px">미대면·대면후 종료 ${sr.reduce((s, x) => s + x.count, 0)}건</div>${hb(sr, ANA_C.nomeet)}`;
+    $('anaReason').innerHTML = !hasOut ? noOut : `${partNote}<div class="small" style="margin:4px 0 6px">상담거절 ${rr.reduce((s, x) => s + x.count, 0)}건</div>${hb(rr, ANA_C.reject)}<div class="small" style="margin:16px 0 6px">미대면·대면후 종료 ${sr.reduce((s, x) => s + x.count, 0)}건</div>${hb(sr, ANA_C.nomeet)}`;
     const cty = bd.filter(x => x.kind === '계약유형');
     $('anaCtype').innerHTML = cty.length ? hb(cty.map(x => ({ label: x.label, count: x.count })), BLUE) + `<div class="small">${cty.map(x => x.extra ? `${x.label}: ${x.extra}` : '').filter(Boolean).join('<br>')}</div>` : '';
     // 건자재 월별 (카테고리 누적)
