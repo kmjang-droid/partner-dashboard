@@ -314,18 +314,18 @@
   </div><!-- /tab-perf -->
 
   <div id="tab-ana" hidden>
-    <section class="card"><h2>성과분석 · 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
+    <section class="card"><h2>성과분석 · 26년 1년 계약실적 · 상담·건자재 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
     <section class="grid g2e" style="margin-top:16px">
       <div class="card"><h2>월별 상담 배분 · 계약</h2><div class="desc">신청월 기준 · 막대 안 = 유형별 건수 · 막대 위 = 전체 · 파란 점 = 계약(계약 월)</div><div id="anaConsult"></div></div>
       <div class="card"><h2>월별 상담 결과</h2><div class="desc">상담 신청월 기준 현재 상담상태 · 자동종료 = 업체가 매칭수락 안 함</div><div id="anaOutcome"></div></div>
     </section>
     <section class="grid g2e" style="margin-top:16px">
-      <div class="card"><h2>상담 유형별 결과 · 전환율</h2><div class="desc">유형별로 어디서 상담이 끝나는지</div><div class="tablewrap"><table id="anaTypeTbl"></table></div><h2 style="margin-top:20px">계약 유형</h2><div id="anaCtype"></div></div>
+      <div class="card"><h2>상담 유형별 결과 · 전환율</h2><div class="desc">유형별로 어디서 상담이 끝나는지</div><div class="tablewrap"><table id="anaTypeTbl"></table></div><h2 style="margin-top:20px">계약 유형 (26년 1년)</h2><div id="anaCtype"></div></div>
       <div class="card"><h2>거절 · 종료 사유</h2><div class="desc">상담거절 사유 / 미대면·대면후 종료 사유</div><div id="anaReason"></div></div>
     </section>
     <section class="grid g2e" style="margin-top:16px">
       <div class="card"><h2>월별 건자재 거래액</h2><div class="desc" id="anaGmvDesc"></div><div id="anaGmv"></div></div>
-      <div class="card"><h2>월별 계약 실적</h2><div class="desc" id="anaCtDesc"></div><div id="anaCt"></div><h2 style="margin-top:20px">월별 조회수</h2><div class="desc">노출 · 클릭 · 시공사례 방문자 (사장님센터 광고성과 월간)</div><div id="anaTraffic"></div></div>
+      <div class="card"><h2>26년 월별 계약 실적 (1~12월)</h2><div class="desc" id="anaCtDesc"></div><div id="anaCt"></div><h2 style="margin-top:20px">월별 조회수</h2><div class="desc">노출 · 클릭 · 시공사례 방문자 (사장님센터 광고성과 월간)</div><div id="anaTraffic"></div></div>
     </section>
   </div><!-- /tab-ana -->
 
@@ -632,12 +632,12 @@
 
     // 업체마다 점검 기준이 다르면 여기에 추가 (없으면 기본 문구)
     const MAND_BASIS = {
-      '22814': { contracts: '10~12월 계약신고 현장', orders: '1~12월 누적', group: '10~12월 종료·진행 현장', date: '2026-12-29' },
-      '24597': { contracts: '8~11월 계약신고 현장', orders: '8~12월 누적', group: '8~11월 계약 · 종료 현장', date: '2026-12-30' }
+      '22814': { contracts: '10~12월 계약신고 현장', orders: '1~12월 누적', group: '10~12월 종료·진행 현장', date: '2026-12-31' },
+      '24597': { contracts: '8~11월 계약신고 현장', orders: '8~12월 누적', group: '8~11월 계약 · 종료 현장', date: '2026-12-31' }
     };
     const basis = MAND_BASIS[info.partner_id] || (['2373', '5594', '22974', '23266'].includes(info.partner_id)
       ? { contracts: '전월 계약신고 현장', orders: '11·12월', group: '11~12월 종료·진행 현장', date: '' }
-      : { contracts: '11월 이후 종료 · 공사 중 · 착공 예정 현장', orders: isMate(info.area) ? '4~12월 누적' : '6~12월 누적', group: '11월 이후 종료 현장', date: isMate(info.area) ? '2026-12-31' : '2026-12-30' });
+      : { contracts: '11월 이후 종료 · 공사 중 · 착공 예정 현장', orders: isMate(info.area) ? '4~12월 누적' : '6~12월 누적', group: '11월 이후 종료 현장', date: '2026-12-31' });
     window.__mandDate = basis.date;
     // 4대 의무발주 (스탠다드가 아닌 업체는 '건자재 발주 제안'으로 표시)
     const rows = d.mandatory.sort((a, b) => a.sort_order - b.sort_order);
@@ -1216,7 +1216,7 @@
     const rows = r.data.map(x => { const [a, d] = (x.extra || '').split('|'); return { k: x.label, n: x.count, a: +a || 0, d: d || '' }; });
     const n = rows.reduce((s, x) => s + x.n, 0), a = rows.reduce((s, x) => s + x.a, 0);
     $('reRegCard').hidden = false;
-    $('reRegDesc').innerHTML = `계약 <b>${won(n)}건</b> · 계약금액 <b>${eok(a)}원</b> · 26년 계약실적 기준(계약신고, 계약실패 제외) · 지도에 없는 빌라·서울 현장도 포함`;
+    $('reRegDesc').innerHTML = `계약 <b>${won(n)}건</b> · 계약금액 <b>${eok(a)}원</b> · 26년 계약리스트의 계약신고 건 기준 · 지도에 없는 빌라·서울 현장도 포함`;
     $('reRegTable').innerHTML = `<tr><th class="l">지역</th><th>계약</th><th>비중</th><th>계약금액</th><th class="l">동별 계약 건수</th></tr>` +
       rows.map(x => `<tr><td class="l"><b>${x.k}</b></td><td>${x.n}건</td><td>${pct(x.n, n).toFixed(0)}%</td><td>${x.a ? eok(x.a) + '원' : '-'}</td><td class="l small">${x.d}</td></tr>`).join('');
   }
@@ -1437,10 +1437,13 @@
     return `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="leg">${series.map(([, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
   }
 
-  const CT_ADMIN = ['5594', '12831', '22974'];   // 월별 계약을 사장님센터 숫자로 넣은 업체
   function renderAna(mo, bd) {
     const sum = k => mo.reduce((s, r) => s + (r[k] || 0), 0);
     const info = window.__info || {}, name = info.name || '';
+    // 26년 1~12월 계약실적 (partner_breakdown kind='연간계약'). 아직 없으면 최근 6개월로 표시
+    const yb = bd.filter(x => x.kind === '연간계약').sort((a, b) => a.sort_order - b.sort_order);
+    const yr = yb.length ? yb.map(x => ({ month: x.label, contracts: x.count || 0, contract_amount: +x.extra || 0 })) : mo;
+    const yct = yr.reduce((t, r) => t + (r.contracts || 0), 0), yamt = yr.reduce((t, r) => t + (r.contract_amount || 0), 0), yl = yb.length ? '26년 1년' : '최근 6개월';
     const cons = sum('consult_total'), ct = sum('contracts'), rej = sum('st_reject'), auto = sum('st_auto'), nomeet = sum('st_nomeet');
     const amt = sum('contract_amount'), gmv = sum('gmv');
     const hasOut = mo.some(r => r.st_contract != null), hasTr = mo.some(r => r.impressions != null);   // 상담 결과·조회수 자료가 있는지
@@ -1450,14 +1453,14 @@
     window.__cons6 = cons;
     const noOut = '<div class="nodata">상담 결과(상담상태·거절·종료 사유) 자료를 아직 넣지 않았어요. 이 업체 상권의 상담리스트를 추가하면 표시돼요.</div>';
     const ctTarget = ((window.__lastContract || {}).target) || null;
-    $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약 = ${CT_ADMIN.includes(PARTNER) ? '사장님센터' : '26년 계약실적(검수완료월)'} · 조회수 = 사장님센터 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
+    $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약 = 26년 계약리스트의 계약신고 건(검수완료월) · 조회수 = 사장님센터 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
     const k = (l, v, s) => `<div class="k"><span>${l}</span><b>${v}</b><span>${s || ''}</span></div>`;
     $('anaKpi').innerHTML =
-      k('상담 배분', `${cons}건`, `월평균 ${(cons / mo.length).toFixed(1)}건`) +
-      k('계약', `${ct}건`, `월평균 ${(ct / mo.length).toFixed(1)}건 · ${eok(amt)}`) +
-      k('상담 → 계약 전환', `${pct(ct, cons).toFixed(1)}%`, `계약 ${ct} / 상담 ${cons}`) +
+      k('상담 배분 (6개월)', `${cons}건`, `월평균 ${(cons / mo.length).toFixed(1)}건`) +
+      k(`계약 (${yl})`, `${won(yct)}건`, `월평균 ${(yct / yr.length).toFixed(1)}건 · ${eok(yamt)}`) +
+      k('상담 → 계약 전환 (6개월)', `${pct(ct, cons).toFixed(1)}%`, `계약 ${ct} / 상담 ${cons}`) +
       (hasOut ? k('상담거절 · 자동종료', `${rej + auto}건`, `${part ? '결과 확인 ' + won(res) + '건' : '전체'}의 ${pct(rej + auto, res).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) : k('상담거절 · 자동종료', '-', '상담 결과 자료 추가 전')) +
-      k('건자재 거래액', man(gmv) + '원', `월평균 ${man(gmv / mo.length)}원`);
+      k('건자재 거래액 (6개월)', man(gmv) + '원', `월평균 ${man(gmv / mo.length)}원`);
 
     // 유형별 결과 표
     const types = bd.filter(x => x.kind === '유형결과');
@@ -1477,6 +1480,10 @@
     else if (tp['간편상담']) ins.push(`간편상담이 <b>${tp['간편상담'].n}건(${pct(tp['간편상담'].n, res).toFixed(0)}%)</b>으로 가장 많지만 계약은 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건으로 끝났어요.`);
     if (tp['직접상담'] && tp['직접상담']['상담거절']) ins.push(`고객이 업체를 골라 신청한 <b>직접상담 ${tp['직접상담'].n}건 중 ${tp['직접상담']['상담거절'] || 0}건을 거절</b>했어요 (계약 ${tp['직접상담']['계약신고'] || 0}건).`);
     if (tp['파트너사등록'] && tp['파트너사등록'].n && types.every(t => (parse(t)['계약신고'] || 0) <= (tp['파트너사등록']['계약신고'] || 0))) ins.push(`계약은 주로 <b>파트너사등록(사장님 등록)</b>에서 나와요 — ${tp['파트너사등록'].n}건 중 계약 ${tp['파트너사등록']['계약신고'] || 0}건 (${pct(tp['파트너사등록']['계약신고'] || 0, tp['파트너사등록'].n).toFixed(0)}%).`);
+    }
+    if (yb.length) {
+      const bmax = Math.max(...yr.map(r => r.contracts)), bst = yr.filter(r => r.contracts === bmax).map(r => r.month).join('·');
+      ins.unshift(yct ? `26년 1년 계약은 <b>${won(yct)}건 · ${eok(yamt)}</b>이에요. 가장 많았던 달은 <b>${bst} ${bmax}건</b>이에요.` : '26년 계약리스트에 계약신고 건이 없어요.');
     }
     const prog = sum('st_progress');
     if (prog / res > 0.3) ins.unshift(`상담 <b>${prog}건(${pct(prog, res).toFixed(0)}%)이 아직 '매칭완료'에 머물러 있어요</b> — 상담 상태(대면·견적·계약·종료)가 업데이트되지 않아 실제 진행 상황과 전환율을 알 수 없어요. 상태 업데이트가 먼저 필요해요.`);
@@ -1516,9 +1523,10 @@
     $('anaGmv').innerHTML = stackBars(mo.map(r => { const v = {}; (r.gmv_cats || '').split('\n').forEach(l => { const [c, a] = l.split('|'); if (!c) return; const key = top.includes(c.trim()) ? c.trim() : '기타'; v[key] = (v[key] || 0) + Math.max(0, +a || 0); }); return { label: `${r.month} (${r.cat_count ?? '-'})`, v }; }),
       ck, { fmt: v => Math.round(v / 10000).toLocaleString('ko-KR'), target: gtarget, targetLabel: gtarget ? `목표 ${man(gtarget)}` : '' });
     // 계약
-    $('anaCtDesc').textContent = `${CT_ADMIN.includes(PARTNER) ? '계약 성과(사장님센터)' : '26년 계약실적(검수완료월)'} · 막대 = 건수 · 아래 = 계약금액${ctTarget ? ` · 점선 = 월 목표 ${ctTarget}건` : ''}`;
-    $('anaCt').innerHTML = stackBars(mo.map(r => ({ label: `${r.month} ${r.contract_amount ? eok(r.contract_amount) : ''}`, v: { c: r.contracts || 0 } })), [['c', '계약 건수', BLUE]],
-      { h: 170, target: ctTarget, targetLabel: ctTarget ? `목표 ${ctTarget}건` : '' });
+    $('anaCtDesc').textContent = `${yl} 합계 ${won(yct)}건 · ${eok(yamt)} · 계약신고 기준(검수완료월) · 막대 = 건수 ${yb.length ? '' : ' · 아래 = 계약금액'}${ctTarget ? ` · 점선 = 월 목표 ${ctTarget}건` : ''}`;
+    $('anaCt').innerHTML = stackBars(yr.map(r => ({ label: yb.length ? r.month : `${r.month} ${r.contract_amount ? eok(r.contract_amount) : ''}`, v: { c: r.contracts || 0 } })), [['c', '계약 건수', BLUE]],
+      { h: 170, target: ctTarget, targetLabel: ctTarget && !yb.length ? `목표 ${ctTarget}건` : '' }) +
+      (yb.length ? `<div class="small" style="margin-top:10px">월별 계약금액 (억원)</div><div class="tablewrap"><table><tr>${yr.map(r => `<th>${r.month}</th>`).join('')}<th>합계</th></tr><tr>${yr.map(r => `<td class="small">${r.contract_amount ? (r.contract_amount / 1e8).toFixed(1) : '-'}</td>`).join('')}<td><b>${(yamt / 1e8).toFixed(1)}</b></td></tr></table></div>` : '');
     $('anaTraffic').innerHTML = !hasTr ? '<div class="nodata">조회수를 아직 넣지 않았어요.</div>' : lines(mo, [['impressions', '노출 수', BLUE], ['clicks', '클릭 수', '#F5A623'], ['case_visitors', '시공사례 방문자', '#0B3D91']]);
   }
 
