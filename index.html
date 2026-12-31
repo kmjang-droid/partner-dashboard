@@ -382,7 +382,7 @@
     </section>
     <section class="card" style="margin-top:16px">
       <h2>상담·계약 단지 목록</h2>
-      <div class="desc">매매가 있었던 단지 중 이 업체가 상담을 받았거나 계약한 단지 · 행을 누르면 지도에서 보여줘요</div>
+      <div class="desc">이 업체가 상담을 받았거나 26년 1~12월에 계약한 단지 · 매매가 없던 계약 단지도 포함 · 행을 누르면 지도에서 보여줘요</div>
       <div class="tablewrap"><table id="reTable"></table></div>
     </section>
     <section class="card" style="margin-top:16px">
@@ -1221,6 +1221,30 @@
       rows.map(x => `<tr><td class="l"><b>${x.k}</b></td><td>${x.n}건</td><td>${pct(x.n, n).toFixed(0)}%</td><td>${x.a ? eok(x.a) + '원' : '-'}</td><td class="l small">${x.d}</td></tr>`).join('');
   }
 
+  // 26년 1~12월 계약 단지 (partner_breakdown kind='계약단지'): 매매가 없어 목록에 없던 단지도 함께 넣음
+  // extra = 단지id^시구^동^계약금액합^금액있는건수^평형^인입^계약월^위도^경도^a(대략 위치)
+  function mergeContracts(rows) {
+    const site = rows.filter(x => x.kind === '계약단지'), regs = rows.filter(x => x.kind === '계약지역');
+    if (!regs.length) return;
+    const pm = {};
+    RE.partner.forEach(p => { p.contracts = 0; p.contract_avg = 0; p.contract_pyeong = ''; p.contract_routes = ''; pm[p.complex_id] = p; });
+    site.forEach((x, i) => {
+      const [cid, city, dong, amt, an, py, rt, mon, lat, lng, ap] = (x.extra || '').split('^');
+      let id = cid;
+      if (!id || !RE.byId[id]) {
+        id = 'ct' + i;
+        const c = { id, sgg: `${city} ${dong}`, city, dong, name: x.label, jibun: '', built: null, trades: 0, avg_price: 0, min_price: 0, max_price: 0, areas: {}, lat: lat ? +lat : null, lng: lng ? +lng : null, only: true, approx: !!ap };
+        RE.complexes.push(c); RE.byId[id] = c;
+      }
+      const p = pm[id] || (pm[id] = { partner_id: PARTNER, complex_id: id, consult_direct: 0, consult_simple: 0, consult_partner: 0, consult_other: 0 });
+      Object.assign(p, { contracts: x.count, contract_avg: +an ? +amt / +an : 0, contract_pyeong: py, contract_routes: rt, contract_months: mon });
+    });
+    RE.partner = Object.values(pm).filter(p => p.contracts || pTotal(p));
+    const n = a => a.reduce((s, x) => s + x.count, 0);
+    RE.year = { total: n(regs), matched: n(site) };
+    RE.summary = Object.assign({}, RE.summary || { consults_gyeonggi: 0, consults_matched: 0 }, { contracts_total: RE.year.total, contracts_matched: RE.year.matched });
+  }
+
   async function loadRE() {
     if (RE.loaded) return;
     RE.loaded = true;
@@ -1230,22 +1254,24 @@
     loadReg(db).catch(e => console.warn('계약지역:', e.message));
     try {
       loadCss('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css');
-      const [, cx, pr, sm] = await Promise.all([
+      const [, cx, pr, sm, kr] = await Promise.all([
         loadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'),
         fetchAll(db, 're_complex', 'id,sgg,city,dong,name,jibun,road,built,trades,avg_price,min_price,max_price,areas,last_date,lat,lng'),
         fetchAll(db, 're_partner', '*', q => q.eq('partner_id', PARTNER)),
-        db.from('re_partner_summary').select('*').eq('partner_id', PARTNER)]);
+        db.from('re_partner_summary').select('*').eq('partner_id', PARTNER),
+        db.from('partner_breakdown').select('*').eq('partner_id', PARTNER).in('kind', ['계약단지', '계약지역']).order('sort_order')]);
       RE.complexes = cx; cx.forEach(c => RE.byId[c.id] = c);
       RE.partner = pr.filter(p => RE.byId[p.complex_id]);
       RE.summary = (sm.data || [])[0] || null;
+      if (!kr.error) mergeContracts(kr.data);
       if (!cx.length) { $('reDesc').textContent = '아직 부동산 데이터가 없어요. Apps Script의 pushRealestate를 먼저 실행해 주세요.'; return; }
-      const cities = [...new Set(cx.map(c => c.city))].sort((a, b) => a.localeCompare(b, 'ko'));
+      const cities = [...new Set(RE.complexes.map(c => c.city))].sort((a, b) => a.localeCompare(b, 'ko'));
       $('reCity').innerHTML = '<option value="">전체 지역</option>' + cities.map(c => `<option value="${c}">${reShort(c)}</option>`).join('');
       // 업체 매칭 단지가 가장 많은 시·구를 처음에 고름
       const cnt = {}; RE.partner.forEach(p => { const c = RE.byId[p.complex_id].city; cnt[c] = (cnt[c] || 0) + 1; });
       RE.city = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || cities.find(c => c.split(' ').includes((window.__info || {}).area)) || '';
       $('reCity').value = RE.city;
-      $('reMode').querySelectorAll('button').forEach(b => b.onclick = () => { RE.mode = b.dataset.m; $('reMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawRE(true); });
+      $('reMode').querySelectorAll('button').forEach(b => b.onclick = () => { RE.mode = b.dataset.m; if (RE.mode === 'contract' && RE.year) { RE.city = ''; $('reCity').value = ''; } $('reMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawRE(true); });
       $('reCity').onchange = e => { RE.city = e.target.value; drawRE(true); };
       $('reArea').onchange = e => { RE.area = e.target.value; drawRE(false); };
       RE.map = L.map('reMap', { preferCanvas: true, zoomControl: true }).setView([37.4, 127.1], 9);
@@ -1276,10 +1302,10 @@
       `<tr class="${+k >= lo && +k <= hi ? 'hl' : ''}"><td>전용 ${k}평</td><td>${a[0]}건</td><td>${reEok(a[1])}</td><td>${reEok(a[2])}~${reEok(a[3])}</td><td>${a[4].slice(2, 4)}.${a[4].slice(4, 6)}.${a[4].slice(6, 8)}</td></tr>`).join('');
     const pb = p ? `<div class="pbox"><b>${(window.__info || {}).name || '업체'}</b><br>
         상담 ${pTotal(p)}건 · 직접 ${p.consult_direct} · 간편 ${p.consult_simple} · 파트너사 ${p.consult_partner}${p.consult_other ? ' · 기타 ' + p.consult_other : ''}
-        ${p.contracts ? `<br>계약 <b style="color:#E5293C">${p.contracts}건</b> · 평균 ${wonEok(p.contract_avg)}${p.contract_pyeong ? ' · ' + p.contract_pyeong : ''}${p.contract_routes ? '<br><span style="color:#6B7280">인입 ' + p.contract_routes + '</span>' : ''}` : ''}</div>` : '';
+        ${p.contracts ? `<br>계약 <b style="color:#E5293C">${p.contracts}건</b> · 평균 ${wonEok(p.contract_avg)}${p.contract_pyeong ? ' · ' + p.contract_pyeong : ''}${p.contract_routes ? '<br><span style="color:#6B7280">인입 ' + p.contract_routes + (p.contract_months ? ' · 계약 ' + p.contract_months : '') + '</span>' : ''}` : ''}</div>` : '';
     return `<div class="repop"><b>${c.name}</b><br><span style="color:#6B7280">${c.sgg} ${c.jibun}${c.built ? ' · ' + c.built + '년 준공' : ''}</span>
-      <br>매매 <b>${c.trades}건</b> · 평균 ${reEok(c.avg_price)} (${reEok(c.min_price)}~${reEok(c.max_price)})
-      <table><tr><th>전용면적</th><th>건수</th><th>평균</th><th>범위</th><th>최근</th></tr>${rows}</table>${pb}</div>`;
+      ${c.only ? '<br><span style="color:#6B7280">매매 자료 없음' + (c.approx ? ' · 대략 위치(도로명 기준)' : '') + '</span>' : `<br>매매 <b>${c.trades}건</b> · 평균 ${reEok(c.avg_price)} (${reEok(c.min_price)}~${reEok(c.max_price)})
+      <table><tr><th>전용면적</th><th>건수</th><th>평균</th><th>범위</th><th>최근</th></tr>${rows}</table>`}${pb}</div>`;
   }
 
   function drawRE(refit) {
@@ -1296,36 +1322,37 @@
     const pyc = {}; kcs.forEach(p => (p.contract_pyeong || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => pyc[x] = (pyc[x] || 0) + 1));
     const pyTop = Object.entries(pyc).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const sm = RE.summary, scope = reShort(RE.city) || '전체 지역';
-    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 ${RE_FULL.includes((window.__info || {}).area) || (sm && window.__cons6 && sm.consults_total > window.__cons6 * 0.35) ? '7월~' : '12월 1~19일'} · 계약 2026년 계약신고(계약실패 제외) · 6시간마다 갱신`;
+    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 ${RE_FULL.includes((window.__info || {}).area) || (sm && window.__cons6 && sm.consults_total > window.__cons6 * 0.35) ? '7월~' : '12월 1~19일'} · 계약 ${RE.year ? '2026년 1~12월 계약신고(26년 계약리스트)' : '2026년 계약신고'} · 매매·상담은 6시간마다 갱신`;
     $('reKpis').innerHTML = `
       <div class="kpi" style="padding:12px 4px"><div class="label">${scope} 매매${RE.area ? ' · ' + $('reArea').selectedOptions[0].text : ''}</div>
         <div class="val">${tn.toLocaleString('ko-KR')}<small>건</small></div><div class="foot">단지 ${nc.toLocaleString('ko-KR')}개 · 평균 ${tn ? reEok(ts / tn) : '-'}</div></div>
       <div class="kpi" style="padding:12px 4px"><div class="label">상담 매칭 단지</div>
-        <div class="val">${pcs.length}<small>개</small></div><div class="foot">매칭 상담 ${cMatched}건 (직접 ${cDirect}건)${!RE.city && sm ? ` · 수집 지역 상담 ${sm.consults_gyeonggi}건 중 ${sm.consults_gyeonggi ? Math.round(sm.consults_matched / sm.consults_gyeonggi * 100) : 0}%` : ''}</div></div>
-      <div class="kpi" style="padding:12px 4px"><div class="label">계약 단지</div>
-        <div class="val">${kcs.length}<small>개 · ${kn}건</small></div><div class="foot">평균 계약단가 ${kavg ? wonEok(kavg) : '-'}${!RE.city && sm ? ` · 전체 계약 ${sm.contracts_total}건 중 ${sm.contracts_matched}건 매칭` : ''}</div></div>
+        <div class="val">${pcs.filter(p => pTotal(p)).length}<small>개</small></div><div class="foot">매칭 상담 ${cMatched}건 (직접 ${cDirect}건)${!RE.city && sm ? ` · 수집 지역 상담 ${sm.consults_gyeonggi}건 중 ${sm.consults_gyeonggi ? Math.round(sm.consults_matched / sm.consults_gyeonggi * 100) : 0}%` : ''}</div></div>
+      <div class="kpi" style="padding:12px 4px"><div class="label">계약 단지${RE.year ? ' (26년 1~12월)' : ''}</div>
+        <div class="val">${kcs.length}<small>개 · ${kn}건</small></div><div class="foot">평균 계약단가 ${kavg ? wonEok(kavg) : '-'}${!RE.city && sm ? ` · 전체 계약 ${sm.contracts_total}건 중 단지 확인 ${sm.contracts_matched}건` : ''}</div></div>
       <div class="kpi" style="padding:12px 4px"><div class="label">계약 평형</div>
         <div class="val" style="font-size:20px">${pyTop.length ? pyTop[0][0] : '-'}</div><div class="foot">${pyTop.map(x => `${x[0]} ${x[1]}건`).join(' · ') || '평형 정보 없음'}</div></div>`;
     // 지도
     if (RE.layer) RE.layer.remove();
     RE.layer = L.layerGroup().addTo(RE.map); RE.markers = {};
-    let noGeo = 0; const pts = [];
+    let noGeo = 0, noCt = 0; const pts = [];
     const bg = RE.mode !== 'all';
     cs.forEach(c => {
       const a = areaStat(c); if (!a[0] && !pmap[c.id]) return;
-      if (c.lat == null) { noGeo++; return; }
+      if (c.lat == null) { if (c.only) noCt++; else noGeo++; return; }
       const p = pmap[c.id];
       if (bg && !(p && (RE.mode === 'consult' ? pTotal(p) : p.contracts))) {
         if (a[0]) L.circleMarker([c.lat, c.lng], { radius: 2.5, color: '#B8C0CC', weight: 0, fillOpacity: .45, fillColor: '#B8C0CC' }).bindPopup(() => popupHtml(c, p)).addTo(RE.layer);
         return;
       }
       let style;
-      if (RE.mode === 'all') style = { radius: Math.min(3 + Math.sqrt(a[0]) * 0.9, 14), fillColor: priceColor(a[1] || c.avg_price), color: p ? '#1F2328' : '#fff', weight: p ? 1.5 : .6, fillOpacity: .85 };
+      if (RE.mode === 'all') style = { radius: Math.min(3 + Math.sqrt(a[0]) * 0.9, 14), fillColor: c.only ? '#9CA3AF' : priceColor(a[1] || c.avg_price), color: p ? '#1F2328' : '#fff', weight: p ? 1.5 : .6, fillOpacity: .85 };
       else if (RE.mode === 'consult') style = { radius: Math.min(5 + Math.sqrt(pTotal(p)) * 2.2, 18), fillColor: TYPE_COLOR[pMain(p)], color: p.contracts ? '#E5293C' : '#fff', weight: p.contracts ? 2.5 : 1, fillOpacity: .9 };
       else style = { radius: Math.min(7 + p.contracts * 2.5, 20), fillColor: '#E5293C', color: '#fff', weight: 1.5, fillOpacity: .9 };
       const m = L.circleMarker([c.lat, c.lng], style).bindPopup(() => popupHtml(c, p), { maxWidth: 340 }).addTo(RE.layer);
       RE.markers[c.id] = m; pts.push([c.lat, c.lng]);
     });
+    if (bg) Object.values(RE.markers).forEach(m => m.bringToFront());   // 상담·계약 단지를 회색 점보다 위에
     if (refit) {
       const fitPts = RE.mode === 'all' && pcs.length && !RE.city ? pcs.map(p => RE.byId[p.complex_id]).filter(c => c.lat != null).map(c => [c.lat, c.lng]) : pts;
       if (fitPts.length) RE.map.fitBounds(fitPts, { padding: [30, 30], maxZoom: 15 });
@@ -1335,15 +1362,16 @@
       : RE.mode === 'consult'
         ? Object.keys(TYPE_COLOR).map(k => `<span><i style="background:${TYPE_COLOR[k]}"></i>${TYPE_NAME[k]} 위주</span>`).join('') + '<span><i style="background:#fff;border:2px solid #E5293C;width:8px;height:8px"></i>계약까지 된 단지</span><span>· 원 크기 = 상담 건수 · 회색 점 = 다른 매매 단지</span>'
         : '<span><i style="background:#E5293C"></i>계약 단지 (원 크기 = 계약 건수)</span><span>· 회색 점 = 다른 매매 단지</span>';
-    $('reNote').textContent = noGeo ? `좌표를 아직 찾는 중인 단지 ${noGeo.toLocaleString('ko-KR')}개는 지도에 안 보여요 (표와 숫자에는 포함). 6시간마다 이어서 찾아요.` : '';
+    $('reNote').textContent = [noGeo ? `좌표를 아직 찾는 중인 단지 ${noGeo.toLocaleString('ko-KR')}개는 지도에 안 보여요 (표와 숫자에는 포함). 6시간마다 이어서 찾아요.` : '',
+      noCt ? `계약 단지 ${noCt}곳은 위치를 찾지 못해 아래 목록에만 있어요.` : '', RE.year && !RE.city && RE.year.total > RE.year.matched ? `건물 이름이 없는 주소의 계약 ${RE.year.total - RE.year.matched}건은 '업체 계약 지역' 표에만 있어요.` : ''].filter(Boolean).join(' ');
     // 업체 단지 표
     const sorted = pcs.slice().sort((a, b) => b.contracts - a.contracts || pTotal(b) - pTotal(a));
-    $('reTable').innerHTML = `<tr><th class="l">단지</th><th class="l">위치</th><th>준공</th><th>매매</th><th>평균 매매가</th><th>직접</th><th>간편</th><th>파트너사</th><th>기타</th><th>계약</th><th>평균 계약단가</th><th class="l">계약 평형</th></tr>` +
+    $('reTable').innerHTML = `<tr><th class="l">단지</th><th class="l">위치</th><th>준공</th><th>매매</th><th>평균 매매가</th><th>직접</th><th>간편</th><th>파트너사</th><th>기타</th><th>계약</th><th class="l">계약 월</th><th>평균 계약단가</th><th class="l">계약 평형</th></tr>` +
       (sorted.length ? sorted.map(p => { const c = RE.byId[p.complex_id], a = areaStat(c);
         return `<tr class="click" data-id="${encodeURIComponent(c.id)}"><td class="l"><b>${c.name}</b></td><td class="l small">${reShort(c.city)} ${c.dong}</td><td>${c.built || '-'}</td><td>${a[0]}건</td><td>${a[0] ? reEok(a[1]) : '-'}</td>
           <td>${p.consult_direct || ''}</td><td>${p.consult_simple || ''}</td><td>${p.consult_partner || ''}</td><td>${p.consult_other || ''}</td>
-          <td>${p.contracts ? `<b style="color:#E5293C">${p.contracts}</b>` : ''}</td><td>${p.contract_avg ? wonEok(p.contract_avg) : ''}</td><td class="l small">${p.contract_pyeong || ''}</td></tr>`; }).join('')
-        : `<tr><td colspan="12" class="small">${scope}에 매칭된 단지가 없어요</td></tr>`);
+          <td>${p.contracts ? `<b style="color:#E5293C">${p.contracts}</b>` : ''}</td><td class="l small">${p.contract_months || ''}</td><td>${p.contract_avg ? wonEok(p.contract_avg) : ''}</td><td class="l small">${p.contract_pyeong || ''}</td></tr>`; }).join('')
+        : `<tr><td colspan="13" class="small">${scope}에 매칭된 단지가 없어요</td></tr>`);
     $('reTable').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => {
       const c = RE.byId[decodeURIComponent(tr.dataset.id)]; if (!c || c.lat == null) return;
       RE.map.flyTo([c.lat, c.lng], 16); const m = RE.markers[c.id]; if (m) setTimeout(() => m.openPopup(), 600);
