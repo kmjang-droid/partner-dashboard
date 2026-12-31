@@ -173,6 +173,26 @@
   #reMap{height:560px;border-radius:12px;border:1px solid var(--line);margin-top:12px;background:#EEF2F6}
   .refilters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
   .refilters select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;background:#fff}
+  .pfcol{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .pfcol>.card{margin:0}
+  .pfhd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .pfhd h2{margin:0}
+  .pfseg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .pfseg button{border:0;background:#fff;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer;color:var(--sub)}
+  .pfseg button+button{border-left:1px solid var(--line)}
+  .pfseg button.on{background:var(--blue);color:#fff;font-weight:700}
+  .pftot{text-align:center;margin:16px 0 18px;font-size:13px;color:var(--sub)}
+  .pftot b{display:block;font-size:30px;line-height:1.3;color:var(--blue)}
+  .pfd{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+  .pfg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .pfb{border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;color:var(--sub);min-width:0}
+  .pfb b{display:block;font-size:22px;line-height:1.5;color:var(--ink)}
+  .pfb i,.pfr i{font-style:normal;font-size:12px;color:var(--sub)}
+  .pfb i.up,.pfr i.up{color:var(--ok);font-weight:600}
+  .pfr{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sub)}
+  .pfr div{text-align:right}
+  .pfr b{display:block;font-size:22px;line-height:1.4;color:var(--ink)}
+  .pfn{margin-top:10px;font-size:12px;color:var(--sub)}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
   .seg button{border:0;background:#fff;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--sub)}
   .seg button+button{border-left:1px solid var(--line)}
@@ -324,7 +344,8 @@
       <div class="card"><h2>거절 · 종료 사유</h2><div class="desc">상담거절 사유 / 미대면·대면후 종료 사유</div><div id="anaReason"></div></div>
     </section>
     <section class="grid g2e" style="margin-top:16px">
-      <div class="card"><h2>월별 건자재 거래액</h2><div class="desc" id="anaGmvDesc"></div><div id="anaGmv"></div></div>
+      <div class="pfcol"><div class="card"><h2>월별 건자재 거래액</h2><div class="desc" id="anaGmvDesc"></div><div id="anaGmv"></div></div>
+      <div class="card" id="anaPfCard" style="display:none"><div class="pfhd"><h2>콘텐츠 현황</h2><div class="pfseg" id="anaPfSeg"><button type="button" data-k="0" class="on">전체</button><button type="button" data-k="1">최근 1년</button><button type="button" data-k="2">최근 6개월</button></div></div><div id="anaPf"></div></div></div>
       <div class="card"><h2>26년 월별 계약 실적 (1~12월)</h2><div class="desc" id="anaCtDesc"></div><div id="anaCt"></div><h2 style="margin-top:20px">월별 조회수</h2><div class="desc">노출 · 클릭 · 시공사례 방문자 (사장님센터 광고성과 월간)</div><div id="anaTraffic"></div></div>
     </section>
   </div><!-- /tab-ana -->
@@ -382,7 +403,7 @@
     </section>
     <section class="card" style="margin-top:16px">
       <h2>상담·계약 단지 목록</h2>
-      <div class="desc">이 업체가 상담을 받았거나 26년 1~12월에 계약한 단지 · 매매가 없던 계약 단지도 포함 · 행을 누르면 지도에서 보여줘요</div>
+      <div class="desc">26년 1~12월에 이 업체가 상담을 받았거나 계약한 단지 · 매매가 없던 계약 단지도 포함 · 행을 누르면 지도에서 보여줘요</div>
       <div class="tablewrap"><table id="reTable"></table></div>
     </section>
     <section class="card" style="margin-top:16px">
@@ -1221,9 +1242,27 @@
       rows.map(x => `<tr><td class="l"><b>${x.k}</b></td><td>${x.n}건</td><td>${pct(x.n, n).toFixed(0)}%</td><td>${x.a ? eok(x.a) + '원' : '-'}</td><td class="l small">${x.d}</td></tr>`).join('');
   }
 
+  // 26년 1~12월 상담 단지 (kind='상담단지', 업체당 1행): count = 단지에 맞춘 상담, extra = 전체상담;단지해시:직접.간편.파트너사.기타;… (36진수)
+  const reHash = t => { let h = 2166136261; for (const b of new TextEncoder().encode(t)) h = Math.imul(h ^ b, 16777619) >>> 0; return h.toString(36); };
+  function mergeConsults(row) {
+    if (!row) return;
+    const [tot, ...list] = (row.extra || '').split(';'), id = {}, pm = {};
+    RE.complexes.forEach(c => id[reHash(c.id)] = c.id);
+    RE.partner.forEach(p => { p.consult_direct = p.consult_simple = p.consult_partner = p.consult_other = 0; pm[p.complex_id] = p; });
+    list.filter(Boolean).forEach(x => {
+      const [h, v] = x.split(':'), cid = id[h]; if (!cid) return;
+      const [d, s, p, o] = v.split('.').map(n => parseInt(n, 36) || 0);
+      Object.assign(pm[cid] || (pm[cid] = { partner_id: PARTNER, complex_id: cid, contracts: 0 }), { consult_direct: d, consult_simple: s, consult_partner: p, consult_other: o });
+    });
+    RE.partner = Object.values(pm).filter(p => p.contracts || pTotal(p));
+    RE.summary = Object.assign({ contracts_total: 0, contracts_matched: 0 }, RE.summary, { consults_total: +tot, consults_gyeonggi: +tot, consults_matched: row.count });
+    RE.cyear = true;
+  }
+
   // 26년 1~12월 계약 단지 (partner_breakdown kind='계약단지'): 매매가 없어 목록에 없던 단지도 함께 넣음
   // extra = 단지id^시구^동^계약금액합^금액있는건수^평형^인입^계약월^위도^경도^a(대략 위치)
   function mergeContracts(rows) {
+    mergeConsults(rows.find(x => x.kind === '상담단지'));
     const site = rows.filter(x => x.kind === '계약단지'), regs = rows.filter(x => x.kind === '계약지역');
     if (!regs.length) return;
     const pm = {};
@@ -1259,7 +1298,7 @@
         fetchAll(db, 're_complex', 'id,sgg,city,dong,name,jibun,road,built,trades,avg_price,min_price,max_price,areas,last_date,lat,lng'),
         fetchAll(db, 're_partner', '*', q => q.eq('partner_id', PARTNER)),
         db.from('re_partner_summary').select('*').eq('partner_id', PARTNER),
-        db.from('partner_breakdown').select('*').eq('partner_id', PARTNER).in('kind', ['계약단지', '계약지역']).order('sort_order')]);
+        db.from('partner_breakdown').select('*').eq('partner_id', PARTNER).in('kind', ['계약단지', '계약지역', '상담단지']).order('sort_order')]);
       RE.complexes = cx; cx.forEach(c => RE.byId[c.id] = c);
       RE.partner = pr.filter(p => RE.byId[p.complex_id]);
       RE.summary = (sm.data || [])[0] || null;
@@ -1271,7 +1310,7 @@
       const cnt = {}; RE.partner.forEach(p => { const c = RE.byId[p.complex_id].city; cnt[c] = (cnt[c] || 0) + 1; });
       RE.city = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || cities.find(c => c.split(' ').includes((window.__info || {}).area)) || '';
       $('reCity').value = RE.city;
-      $('reMode').querySelectorAll('button').forEach(b => b.onclick = () => { RE.mode = b.dataset.m; if (RE.mode === 'contract' && RE.year) { RE.city = ''; $('reCity').value = ''; } $('reMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawRE(true); });
+      $('reMode').querySelectorAll('button').forEach(b => b.onclick = () => { RE.mode = b.dataset.m; if ((RE.mode === 'contract' && RE.year) || (RE.mode === 'consult' && RE.cyear)) { RE.city = ''; $('reCity').value = ''; } $('reMode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawRE(true); });
       $('reCity').onchange = e => { RE.city = e.target.value; drawRE(true); };
       $('reArea').onchange = e => { RE.area = e.target.value; drawRE(false); };
       RE.map = L.map('reMap', { preferCanvas: true, zoomControl: true }).setView([37.4, 127.1], 9);
@@ -1322,12 +1361,12 @@
     const pyc = {}; kcs.forEach(p => (p.contract_pyeong || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => pyc[x] = (pyc[x] || 0) + 1));
     const pyTop = Object.entries(pyc).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const sm = RE.summary, scope = reShort(RE.city) || '전체 지역';
-    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 ${RE_FULL.includes((window.__info || {}).area) || (sm && window.__cons6 && sm.consults_total > window.__cons6 * 0.35) ? '7월~' : '12월 1~19일'} · 계약 ${RE.year ? '2026년 1~12월 계약신고(26년 계약리스트)' : '2026년 계약신고'} · 매매·상담은 6시간마다 갱신`;
+    $('reDesc').innerHTML = `실거래 기간 ${sm && sm.trade_period ? sm.trade_period : '2026-07-01 ~'} · 국토교통부 아파트 매매(해제 거래 제외) · 상담 ${RE.cyear ? '2026년 1~12월' : RE_FULL.includes((window.__info || {}).area) || (sm && window.__cons6 && sm.consults_total > window.__cons6 * 0.35) ? '7월~' : '12월 1~19일'} · 계약 ${RE.year ? '2026년 1~12월 계약신고(26년 계약리스트)' : '2026년 계약신고'} · 매매는 6시간마다 갱신`;
     $('reKpis').innerHTML = `
       <div class="kpi" style="padding:12px 4px"><div class="label">${scope} 매매${RE.area ? ' · ' + $('reArea').selectedOptions[0].text : ''}</div>
         <div class="val">${tn.toLocaleString('ko-KR')}<small>건</small></div><div class="foot">단지 ${nc.toLocaleString('ko-KR')}개 · 평균 ${tn ? reEok(ts / tn) : '-'}</div></div>
-      <div class="kpi" style="padding:12px 4px"><div class="label">상담 매칭 단지</div>
-        <div class="val">${pcs.filter(p => pTotal(p)).length}<small>개</small></div><div class="foot">매칭 상담 ${cMatched}건 (직접 ${cDirect}건)${!RE.city && sm ? ` · 수집 지역 상담 ${sm.consults_gyeonggi}건 중 ${sm.consults_gyeonggi ? Math.round(sm.consults_matched / sm.consults_gyeonggi * 100) : 0}%` : ''}</div></div>
+      <div class="kpi" style="padding:12px 4px"><div class="label">상담 매칭 단지${RE.cyear ? ' (26년 1~12월)' : ''}</div>
+        <div class="val">${pcs.filter(p => pTotal(p)).length}<small>개</small></div><div class="foot">매칭 상담 ${cMatched}건 (직접 ${cDirect}건)${!RE.city && sm ? ` · ${RE.cyear ? '전체' : '수집 지역'} 상담 ${won(sm.consults_gyeonggi)}건 중 ${sm.consults_gyeonggi ? Math.round(sm.consults_matched / sm.consults_gyeonggi * 100) : 0}%` : ''}</div></div>
       <div class="kpi" style="padding:12px 4px"><div class="label">계약 단지${RE.year ? ' (26년 1~12월)' : ''}</div>
         <div class="val">${kcs.length}<small>개 · ${kn}건</small></div><div class="foot">평균 계약단가 ${kavg ? wonEok(kavg) : '-'}${!RE.city && sm ? ` · 전체 계약 ${sm.contracts_total}건 중 단지 확인 ${sm.contracts_matched}건` : ''}</div></div>
       <div class="kpi" style="padding:12px 4px"><div class="label">계약 평형</div>
@@ -1553,6 +1592,20 @@
     const pal = ['#0B3D91', '#1A73E8', '#5B9BF0', '#93BDF4', '#F5A623', '#8E8E93', '#D1D5DB'];
     const ck = top.map((c, i) => [c, c, pal[i]]).concat([['기타', '그 외', pal[6]]]);
     const gtarget = info.gmv_target;
+    // 콘텐츠 현황 (partner_breakdown kind='포트폴리오', extra = 전체·1년·6개월별 시공사례|사진|동영상|리뷰 + 당월 등록 4개)
+    const pfr = bd.find(x => x.kind === '포트폴리오');
+    $('anaPfCard').style.display = pfr ? '' : 'none';
+    if (pfr) {
+      const n = String(pfr.extra || '').split('|').map(v => +v || 0), nf = v => v.toLocaleString('ko-KR');
+      const mk = v => v ? `<i class="up">당월 등록 ▲ ${nf(v)}</i>` : '<i>당월 등록 ▼ 0</i>';
+      const drawPf = k => {
+        const q = n.slice(k * 4, k * 4 + 4), w = n.slice(12, 16);
+        document.querySelectorAll('#anaPfSeg button').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
+        $('anaPf').innerHTML = `<div class="pftot">포트폴리오 수<b>${nf(q[0] + q[1] + q[2])}</b></div><div class="pfg">${['시공 사례 수', '사진 수', '동영상 수'].map((t, i) => `<div class="pfb"><span class="pfd" style="background:${['#0B3D91', '#1A73E8', '#5B9BF0'][i]}"></span>${t}<b>${nf(q[i])}</b>${mk(w[i])}</div>`).join('')}</div><div class="pfr"><span><span class="pfd" style="background:#F5A623"></span>리뷰 수</span><div><b>${nf(q[3])}</b>${mk(w[3])}</div></div><div class="pfn">시공어드민 콘텐츠 현황 · ${pfr.label} 기준</div>`;
+      };
+      document.querySelectorAll('#anaPfSeg button').forEach(b => { b.onclick = () => drawPf(+b.dataset.k); });
+      drawPf(0);
+    }
     $('anaGmvDesc').textContent = `카테고리별 거래액 · 막대 위 숫자 = 합계(만원) · 아래 = 발주 카테고리 수${gtarget ? ` · 점선 = 월 목표 ${man(gtarget)}원` : ''}`;
     $('anaGmv').innerHTML = stackBars(mo.map(r => { const v = {}; (r.gmv_cats || '').split('\n').forEach(l => { const [c, a] = l.split('|'); if (!c) return; const key = top.includes(c.trim()) ? c.trim() : '기타'; v[key] = (v[key] || 0) + Math.max(0, +a || 0); }); return { label: `${r.month} (${r.cat_count ?? '-'})`, v }; }),
       ck, { fmt: v => Math.round(v / 10000).toLocaleString('ko-KR'), target: gtarget, targetLabel: gtarget ? `목표 ${man(gtarget)}` : '' });
