@@ -314,7 +314,7 @@
   </div><!-- /tab-perf -->
 
   <div id="tab-ana" hidden>
-    <section class="card"><h2>성과분석 · 26년 1년 계약실적 · 상담·건자재 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
+    <section class="card"><h2>성과분석 · 26년 1~12월 상담·계약 · 건자재·조회수 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
     <section class="grid g2e" style="margin-top:16px">
       <div class="card"><h2>월별 상담 배분 · 계약</h2><div class="desc">신청월 기준 · 막대 안 = 유형별 건수 · 막대 위 = 전체 · 파란 점 = 계약(계약 월)</div><div id="anaConsult"></div></div>
       <div class="card"><h2>월별 상담 결과</h2><div class="desc">상담 신청월 기준 현재 상담상태 · 자동종료 = 업체가 매칭수락 안 함</div><div id="anaOutcome"></div></div>
@@ -1466,27 +1466,32 @@
   }
 
   function renderAna(mo, bd) {
-    const sum = k => mo.reduce((s, r) => s + (r[k] || 0), 0);
+    // 26년 1~12월 상담 (partner_breakdown kind='연간상담', extra = 간편|직접|파트너사|계약신고|대면|미대면종료|거절|자동종료|진행 중). 아직 없으면 최근 6개월로 표시
+    const CK = ['consult_simple', 'consult_direct', 'consult_partner', 'st_contract', 'st_met', 'st_nomeet', 'st_reject', 'st_auto', 'st_progress'];
+    const cb = bd.filter(x => x.kind === '연간상담').sort((a, b) => a.sort_order - b.sort_order);
+    const cy = cb.length ? cb.map(x => { const v = (x.extra || '').split('|'); return Object.assign({ month: x.label, consult_total: x.count || 0 }, Object.fromEntries(CK.map((k, i) => [k, +v[i] || 0]))); }) : mo;
+    const cl = cb.length ? '26년 1년' : '6개월';
+    const sum = k => (/^(consult_|st_)/.test(k) ? cy : mo).reduce((s, r) => s + (r[k] || 0), 0);
     const info = window.__info || {}, name = info.name || '';
     // 26년 1~12월 계약실적 (partner_breakdown kind='연간계약'). 아직 없으면 최근 6개월로 표시
     const yb = bd.filter(x => x.kind === '연간계약').sort((a, b) => a.sort_order - b.sort_order);
     const yr = yb.length ? yb.map(x => ({ month: x.label, contracts: x.count || 0, contract_amount: +x.extra || 0 })) : mo;
     const yct = yr.reduce((t, r) => t + (r.contracts || 0), 0), yamt = yr.reduce((t, r) => t + (r.contract_amount || 0), 0), yl = yb.length ? '26년 1년' : '최근 6개월';
-    const cons = sum('consult_total'), ct = sum('contracts'), rej = sum('st_reject'), auto = sum('st_auto'), nomeet = sum('st_nomeet');
+    const cons = sum('consult_total'), ct = (cb.length && yb.length ? yr : mo).reduce((t, r) => t + (r.contracts || 0), 0), rej = sum('st_reject'), auto = sum('st_auto'), nomeet = sum('st_nomeet');
     const amt = sum('contract_amount'), gmv = sum('gmv');
-    const hasOut = mo.some(r => r.st_contract != null), hasTr = mo.some(r => r.impressions != null);   // 상담 결과·조회수 자료가 있는지
+    const hasOut = cy.some(r => r.st_contract != null), hasTr = mo.some(r => r.impressions != null);   // 상담 결과·조회수 자료가 있는지
     // 결과가 확인된 상담 수. 전체 상담보다 적으면(담당 상권 밖 고객 상담이 빠짐) 비율은 확인된 상담 기준으로 계산하고 안내를 붙임
     const res = hasOut ? ['contract', 'met', 'nomeet', 'reject', 'auto', 'progress'].reduce((t, x) => t + sum('st_' + x), 0) : 0, part = hasOut && res < cons * 0.97;
     const partNote = part ? `<div class="small" style="margin:0 0 8px;padding:8px 10px;background:#FFF8E6;border-radius:8px">전체 상담 ${won(cons)}건 중 <b>${won(res)}건(${pct(res, cons).toFixed(0)}%)</b>의 결과예요. 팀 담당 상권 밖 고객 상담은 결과 자료가 없어 빠졌어요.</div>` : '';
-    window.__cons6 = cons;
+    window.__cons6 = mo.reduce((t, r) => t + (r.consult_total || 0), 0);
     const noOut = '<div class="nodata">상담 결과(상담상태·거절·종료 사유) 자료를 아직 넣지 않았어요. 이 업체 상권의 상담리스트를 추가하면 표시돼요.</div>';
     const ctTarget = ((window.__lastContract || {}).target) || null;
-    $('anaDesc').textContent = `${mo[0].month} ~ ${mo[mo.length - 1].month} · 상담 = 상담리스트(신청월) · 계약 = 26년 계약리스트의 계약신고 건(검수완료월) · 조회수 = 사장님센터 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
+    $('anaDesc').textContent = `상담 ${cy[0].month} ~ ${cy[cy.length - 1].month}(신청월) · 건자재·조회수 ${mo[0].month} ~ ${mo[mo.length - 1].month} · 계약 = 26년 계약리스트의 계약신고 건(검수완료월) · 조회수 = 사장님센터 · 건자재 = 구매내역/CM Report · 마지막 달은 기준일까지 누적`;
     const k = (l, v, s) => `<div class="k"><span>${l}</span><b>${v}</b><span>${s || ''}</span></div>`;
     $('anaKpi').innerHTML =
-      k('상담 배분 (6개월)', `${cons}건`, `월평균 ${(cons / mo.length).toFixed(1)}건`) +
+      k(`상담 배분 (${cl})`, `${won(cons)}건`, `월평균 ${(cons / cy.length).toFixed(1)}건`) +
       k(`계약 (${yl})`, `${won(yct)}건`, `월평균 ${(yct / yr.length).toFixed(1)}건 · ${eok(yamt)}`) +
-      k('상담 → 계약 전환 (6개월)', `${pct(ct, cons).toFixed(1)}%`, `계약 ${ct} / 상담 ${cons}`) +
+      k(`상담 → 계약 전환 (${cl})`, `${pct(ct, cons).toFixed(1)}%`, `계약 ${won(ct)} / 상담 ${won(cons)}`) +
       (hasOut ? k('상담거절 · 자동종료', `${rej + auto}건`, `${part ? '결과 확인 ' + won(res) + '건' : '전체'}의 ${pct(rej + auto, res).toFixed(0)}% (거절 ${rej} · 자동 ${auto})`) : k('상담거절 · 자동종료', '-', '상담 결과 자료 추가 전')) +
       k('건자재 거래액 (6개월)', man(gmv) + '원', `월평균 ${man(gmv / mo.length)}원`);
 
@@ -1501,7 +1506,7 @@
     const ins = [];
     const tp = Object.fromEntries(types.map(t => [t.label, Object.assign(parse(t), { n: t.count })]));
     const topType = types.slice().sort((a, b) => b.count - a.count)[0];
-    if (!hasOut && topType) ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, cons).toFixed(0)}%)</b>이 가장 많아요. 6개월 계약은 <b>${ct}건</b>이에요.`);
+    if (!hasOut && topType) ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, cons).toFixed(0)}%)</b>이 가장 많아요. ${cl} 계약은 <b>${ct}건</b>이에요.`);
     if (part) ins.push(`상담 결과는 전체 ${won(cons)}건 중 <b>${won(res)}건</b>만 확인돼요 — 아래 상담 결과 숫자는 이 ${won(res)}건 기준이에요.`);
     if (hasOut) {
     if (tp['간편상담'] && topType.label !== '간편상담') ins.push(`상담은 <b>${topType.label} ${topType.count}건(${pct(topType.count, res).toFixed(0)}%)</b>이 가장 많아요. 간편상담은 ${tp['간편상담'].n}건 중 계약 <b>${tp['간편상담']['계약신고'] || 0}건</b> — 상담거절 ${tp['간편상담']['상담거절'] || 0}건 · 자동종료 ${tp['간편상담']['자동종료'] || 0}건 · 미대면종료 ${tp['간편상담']['미대면종료'] || 0}건이에요.`);
@@ -1520,19 +1525,19 @@
     if (rr.length && rr[0].count >= 5) ins.push(`거절 사유 1·2위는 <b>${rr[0].label} ${rr[0].count}건</b>${rr[1] ? `, <b>${rr[1].label} ${rr[1].count}건</b>` : ''} — 이 사유를 줄이는 것이 상담을 계약으로 바꾸는 첫 단계예요.`);
     const catAll = new Set(); mo.forEach(r => (r.gmv_cats || '').split('\n').forEach(l => { const [c, v] = l.split('|'); if (c && +v > 0) catAll.add(c.trim()); }));
     if (catAll.size && catAll.size <= 1) ins.push(`6개월 건자재 발주가 <b>${[...catAll][0]} 한 카테고리뿐</b>이에요 — 견적서의 욕실자재·바닥재·도배지·타일·시스템 에어컨을 오늘의집으로 발주하면 거래액을 크게 늘릴 수 있어요.`);
-    const zero = mo.filter(r => !r.consult_total);
-    if (zero.length) ins.push(`${zero.map(r => r.month).join('·')}은 상담 배분이 0건이에요${hasTr ? ` (노출 ${zero.map(r => won(r.impressions)).join('·')})` : ''} — 광고가 꺼져 있었는지, 멤버십 시작 전인지 확인이 필요해요.`);
+    const z0 = cy.findIndex(r => r.consult_total), zero = cb.length ? (z0 < 0 ? [] : cy.slice(z0).filter(r => !r.consult_total)) : mo.filter(r => !r.consult_total);   // 1년 기준이면 첫 상담이 들어온 달부터 봄
+    if (zero.length) ins.push(`${zero.map(r => r.month).join('·')}은 상담 배분이 0건이에요${hasTr && !cb.length ? ` (노출 ${zero.map(r => won(r.impressions)).join('·')})` : ''} — 광고가 꺼져 있었는지, 멤버십 시작 전인지 확인이 필요해요.`);
     const last = mo[mo.length - 1], prev = mo[mo.length - 2];
     if (prev && prev.impressions) ins.push(`노출은 ${prev.month} ${won(prev.impressions)} → ${last.month} ${won(last.impressions)}(기준일까지), 시공사례 방문자는 ${won(prev.case_visitors)} → ${won(last.case_visitors)}명이에요.`);
     $('anaInsight').innerHTML = `<ul>${ins.map(s => `<li>${s}</li>`).join('')}</ul>`;
 
     // 월별 상담 배분 + 계약 점
-    $('anaConsult').innerHTML = stackBars(mo.map(r => ({ label: r.month, v: { simple: r.consult_simple, direct: r.consult_direct, partner: r.consult_partner } })),
+    $('anaConsult').innerHTML = stackBars(cy.map(r => ({ label: r.month, v: { simple: r.consult_simple, direct: r.consult_direct, partner: r.consult_partner } })),
       [['simple', '간편상담', ANA_C.simple], ['direct', '직접상담(리스팅·포트폴리오)', ANA_C.direct], ['partner', '파트너사등록', ANA_C.partner]],
-      { h: 250, dots: mo.map(r => r.contracts || 0), dotName: '계약 건수',
+      { h: 250, dots: (cb.length ? cy.map((r, i) => (yr[i] || {}).contracts || 0) : mo.map(r => r.contracts || 0)), dotName: '계약 건수',
         segLabels: { simple: ['#0B2A5B', '#2F6FBF'], direct: ['#fff', BLUE], partner: ['#fff', '#6B6B70'] } });
     // 월별 상담 결과
-    $('anaOutcome').innerHTML = !hasOut ? noOut : partNote + stackBars(mo.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
+    $('anaOutcome').innerHTML = !hasOut ? noOut : partNote + stackBars(cy.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
       [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]], { h: 250 });
     // 사유
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x.count)); return list.map(x => `<div class="hbar"><span>${x.label}</span><div class="t"><i style="width:${x.count / mx * 100}%;background:${col}"></i></div><b>${x.count}</b></div>`).join(''); };
