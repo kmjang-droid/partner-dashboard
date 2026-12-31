@@ -317,7 +317,7 @@
     <section class="card"><h2>성과분석 · 26년 1~12월 상담·계약 · 건자재·조회수 최근 6개월</h2><div class="desc" id="anaDesc"></div><div class="ana-kpis" id="anaKpi"></div><div class="ana-insight" id="anaInsight"></div></section>
     <section class="grid g2e" style="margin-top:16px">
       <div class="card"><h2>월별 상담 배분 · 계약</h2><div class="desc">신청월 기준 · 막대 안 = 유형별 건수 · 막대 위 = 전체 · 파란 점 = 계약(계약 월)</div><div id="anaConsult"></div></div>
-      <div class="card"><h2>월별 상담 결과</h2><div class="desc">상담 신청월 기준 현재 상담상태 · 자동종료 = 업체가 매칭수락 안 함</div><div id="anaOutcome"></div></div>
+      <div class="card"><h2>월별 상담 결과</h2><div class="desc">상담 신청월 기준 현재 상담상태 · 막대 안 = 상태별 건수(좁은 칸은 왼쪽에 같은 색 숫자) · 자동종료 = 업체가 매칭수락 안 함</div><div id="anaOutcome"></div></div>
     </section>
     <section class="grid g2e" style="margin-top:16px">
       <div class="card"><h2>상담 유형별 결과 · 전환율</h2><div class="desc">유형별로 어디서 상담이 끝나는지</div><div class="tablewrap"><table id="anaTypeTbl"></table></div><h2 style="margin-top:20px">계약 유형 (26년 1년)</h2><div id="anaCtype"></div></div>
@@ -1412,12 +1412,12 @@
     let g = '';
     for (let i = 0; i <= nt; i++) { const v = max / nt * i; g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#EEF0F3"/><text x="${L - 4}" y="${y(v) + 4}" font-size="10" fill="#8B95A1" text-anchor="end">${opts.fmt ? opts.fmt(v) : Math.round(v)}</text>`; }
     rows.forEach((r, i) => {
-      const x = L + i * bw + bw * 0.2, w = bw * 0.6, segs = []; let acc = 0;
+      const bf = opts.bar || 0.6, x = L + i * bw + bw * (0.98 - bf) / 1.9, w = bw * bf, segs = []; let acc = 0;
       keys.forEach(([k, , c]) => { const v = Math.max(0, r.v[k] || 0); if (!v) return; g += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${c}"><title>${r.label} ${keys.find(z => z[0] === k)[1]} ${opts.fmt ? opts.fmt(v) : v}</title></rect>`; if (opts.segLabels) segs.push([v, (y(acc) + y(acc + v)) / 2, y(acc) - y(acc + v), c, k]); acc += v; });
       // 유형별 건수: 칸이 넉넉하면 칸 안에, 좁으면 막대 왼쪽에 같은 색 글씨로
       let ly = H - B + 6;
       segs.forEach(([v, cy, h, c, k]) => {
-        if (h >= 12) { g += `<text x="${x + w / 2}" y="${cy + 3.8}" font-size="10.5" font-weight="700" text-anchor="middle" fill="${opts.segLabels[k][0]}">${v}</text>`; return; }
+        if (h >= 9.5) { g += `<text x="${x + w / 2}" y="${cy + 3.8}" font-size="10.5" font-weight="700" text-anchor="middle" fill="${opts.segLabels[k][0]}">${v}</text>`; return; }
         ly = Math.min(cy + 3.5, ly - 10);
         g += `<text x="${x - 3}" y="${ly}" font-size="10" font-weight="700" text-anchor="end" fill="${opts.segLabels[k][1]}">${v}</text>`;
       });
@@ -1534,11 +1534,12 @@
     // 월별 상담 배분 + 계약 점
     $('anaConsult').innerHTML = stackBars(cy.map(r => ({ label: r.month, v: { simple: r.consult_simple, direct: r.consult_direct, partner: r.consult_partner } })),
       [['simple', '간편상담', ANA_C.simple], ['direct', '직접상담(리스팅·포트폴리오)', ANA_C.direct], ['partner', '파트너사등록', ANA_C.partner]],
-      { h: 250, dots: (cb.length ? cy.map((r, i) => (yr[i] || {}).contracts || 0) : mo.map(r => r.contracts || 0)), dotName: '계약 건수',
+      { h: 380, bar: 0.6, dots: (cb.length ? cy.map((r, i) => (yr[i] || {}).contracts || 0) : mo.map(r => r.contracts || 0)), dotName: '계약 건수',
         segLabels: { simple: ['#0B2A5B', '#2F6FBF'], direct: ['#fff', BLUE], partner: ['#fff', '#6B6B70'] } });
     // 월별 상담 결과
     $('anaOutcome').innerHTML = !hasOut ? noOut : partNote + stackBars(cy.map(r => ({ label: r.month, v: { c: r.st_contract, m: r.st_met, p: r.st_progress, n: r.st_nomeet, r: r.st_reject, a: r.st_auto } })),
-      [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]], { h: 250 });
+      [['c', '계약신고', ANA_C.contract], ['m', '대면(완료·종료·계약실패)', ANA_C.met], ['p', '진행 중', ANA_C.progress], ['n', '미대면종료', ANA_C.nomeet], ['r', '상담거절', ANA_C.reject], ['a', '자동종료', ANA_C.auto]],
+      { h: 380, bar: 0.68, segLabels: { c: ['#fff', '#0B3D91'], m: ['#fff', '#1A73E8'], p: ['#0B2A5B', '#5B7FB8'], n: ['#3D2600', '#B86E00'], r: ['#fff', '#E5484D'], a: ['#1F2328', '#6B7280'] } });
     // 사유
     const hb = (list, col) => { const mx = Math.max(1, ...list.map(x => x.count)); return list.map(x => `<div class="hbar"><span>${x.label}</span><div class="t"><i style="width:${x.count / mx * 100}%;background:${col}"></i></div><b>${x.count}</b></div>`).join(''); };
     const sr = bd.filter(x => x.kind === '종료사유').sort((a, b) => b.count - a.count);
